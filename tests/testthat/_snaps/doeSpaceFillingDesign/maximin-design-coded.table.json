@@ -1,0 +1,134 @@
+{
+  "casesAcrossColumns": false,
+  "data": [
+    {
+      "run.order": 1,
+      "std.order": 10,
+      "x1": 0.752412028668914,
+      "x2": 0.29823333595413715,
+      "x3": 0.8402526469435543
+    },
+    {
+      "run.order": 2,
+      "std.order": 7,
+      "x1": 0.5346676683596646,
+      "x2": 0.10638542224963506,
+      "x3": 0.25746010936563835
+    },
+    {
+      "run.order": 3,
+      "std.order": 3,
+      "x1": 0.2120747985318303,
+      "x2": 0.952932509225017,
+      "x3": 0.7132225283809627
+    },
+    {
+      "run.order": 4,
+      "std.order": 2,
+      "x1": 0.08361559526141112,
+      "x2": 0.3423657111901169,
+      "x3": 0.1448428793422257
+    },
+    {
+      "run.order": 5,
+      "std.order": 8,
+      "x1": 0.5871609354120059,
+      "x2": 0.6825769375039575,
+      "x3": 0.942508289280037
+    },
+    {
+      "run.order": 6,
+      "std.order": 4,
+      "x1": 0.25314961463057745,
+      "x2": 0.008714917969579497,
+      "x3": 0.8222329611113915
+    },
+    {
+      "run.order": 7,
+      "std.order": 11,
+      "x1": 0.8820327401238804,
+      "x2": 0.77117259579245,
+      "x3": 0.4409026728438524
+    },
+    {
+      "run.order": 8,
+      "std.order": 12,
+      "x1": 0.9591713968159942,
+      "x2": 0.18178780615562573,
+      "x3": 0.38994624877038103
+    },
+    {
+      "run.order": 9,
+      "std.order": 1,
+      "x1": 0.029236552615960438,
+      "x2": 0.4676158334865856,
+      "x3": 0.6189978072458567
+    },
+    {
+      "run.order": 10,
+      "std.order": 6,
+      "x1": 0.4578107588070755,
+      "x2": 0.5688511200908882,
+      "x3": 0.5081741570417458
+    },
+    {
+      "run.order": 11,
+      "std.order": 5,
+      "x1": 0.357124288721631,
+      "x2": 0.9019419584656134,
+      "x3": 0.2451148343970999
+    },
+    {
+      "run.order": 12,
+      "std.order": 9,
+      "x1": 0.6865247997338884,
+      "x2": 0.592287854621342,
+      "x3": 0.07952492090407759
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Factor levels in coded units: 0 is the low and 1 the high value of a factor."
+    }
+  ],
+  "name": "designTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "run.order",
+        "title": "Run order",
+        "type": "integer"
+      },
+      {
+        "name": "std.order",
+        "title": "Standard order",
+        "type": "integer"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "x1",
+        "title": "A",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "x2",
+        "title": "B",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "x3",
+        "title": "C",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Latin Hypercube Design"
+}

@@ -1,0 +1,60 @@
+{
+  "casesAcrossColumns": true,
+  "data": [
+    {
+      "factors": 3,
+      "iterations": 300,
+      "position": "Random",
+      "runs": 12,
+      "title": "Value",
+      "type": "Maximin Latin hypercube"
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Design generated with seed 4."
+    }
+  ],
+  "name": "designSummaryTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "title",
+        "title": "Variable",
+        "type": "string"
+      },
+      {
+        "name": "factors",
+        "title": "Factors",
+        "type": "integer"
+      },
+      {
+        "name": "runs",
+        "title": "Runs",
+        "type": "integer"
+      },
+      {
+        "name": "type",
+        "title": "Design",
+        "type": "string"
+      },
+      {
+        "name": "position",
+        "title": "Position within interval",
+        "type": "string"
+      },
+      {
+        "name": "iterations",
+        "title": "Maximin iterations",
+        "type": "integer"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Design Summary"
+}

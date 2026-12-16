@@ -140,6 +140,12 @@ Description
 	}
 	Analysis
 	{
+		title:			qsTr("Create Space-Filling Worksheet")
+		func:			"doeSpaceFillingDesign"
+		requiresData:	false
+	}
+	Analysis
+	{
 		title:			qsTr("Analyse Design")
 		func:			"doeAnalysis"
 		requiresData:	true

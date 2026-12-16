@@ -1,0 +1,56 @@
+{
+  "casesAcrossColumns": false,
+  "data": [
+    {
+      "criterion": "Minimum distance between runs",
+      "start": 0.2511025379022718,
+      "value": 0.4306787018933455
+    },
+    {
+      "criterion": "Maximum absolute correlation between factors",
+      "start": 0.17823476602442928,
+      "value": 0.06246811715629555
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Euclidean distance in coded units, with every factor scaled to the interval from 0 to 1. A larger minimum distance means that no two runs are close to each other; a correlation near 0 means that the factors vary independently of each other."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "The random start is the Latin hypercube from which the maximin search started."
+    }
+  ],
+  "name": "designCriteriaTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "criterion",
+        "title": "Criterion",
+        "type": "string"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "start",
+        "title": "Random start",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "value",
+        "title": "Maximin design",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Design Criteria"
+}
