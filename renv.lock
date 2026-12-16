@@ -17,6 +17,21 @@
     ]
   },
   "Packages": {
+    "AlgDesign": {
+      "Package": "AlgDesign",
+      "Version": "1.2.1.2",
+      "Source": "Repository",
+      "Title": "Algorithmic Experimental Design",
+      "Maintainer": "Jerome Braun <jvbraun.statistics@gmail.com>",
+      "Description": "Algorithmic experimental designs. Calculates exact and approximate theory experimental designs for D,A, and I criteria. Very large designs may be created. Experimental designs may be blocked or blocked designs created from a candidate list, using several criteria.  The blocking can be done when whole and within plot factors interact.",
+      "License": "GPL (>= 2)",
+      "URL": "https://github.com/jvbraun/AlgDesign",
+      "Repository": "RSPM",
+      "NeedsCompilation": "yes",
+      "Authors@R": "c(person(given = \"Bob\", family = \"Wheeler\", role = \"aut\", email = \"bwheelerg@gmail.com\"), person(given = \"Jerome\", family = \"Braun\", role = \"cre\", email = \"jvbraun.statistics@gmail.com\"))",
+      "Author": "Bob Wheeler [aut], Jerome Braun [cre]",
+      "Encoding": "UTF-8"
+    },
     "BayesFactor": {
       "Package": "BayesFactor",
       "Version": "0.9.12-4.8",
@@ -173,6 +188,32 @@
       "Author": "Andrew Clausen [aut], Serguei Sokol [aut, cre] (ORCID: <https://orcid.org/0000-0002-5674-3327>), Andreas Rappold [ctb]",
       "Maintainer": "Serguei Sokol <sokol@insa-toulouse.fr>",
       "Repository": "CRAN"
+    },
+    "DiceKriging": {
+      "Package": "DiceKriging",
+      "Version": "1.6.1",
+      "Source": "Repository",
+      "Title": "Kriging Methods for Computer Experiments",
+      "Date": "2025-10-20",
+      "Encoding": "UTF-8",
+      "Authors@R": "c(person(given = \"Olivier\", family = \"Roustant\", role = c(\"aut\", \"cre\"), email = \"roustant@insa-toulouse.fr\", comment = c(ORCID = \"0009-0004-4709-7177\")), person(given = \"David\", family = \"Ginsbourger\", role = \"aut\",  comment = c(ORCID = \"0000-0003-2724-2678\")), person(given = \"Yves\",  family = \"Deville\",  role = \"aut\",  comment = c(ORCID = \"0000-0002-1233-488X\")), person(given = \"Cl\u00e9ment\", family = \"Chevalier\", role = \"ctb\"), person(given = \"Yann\", family = \"Richet\", role = \"ctb\", comment = c(ORCID = \"0000-0002-5677-8458\")))",
+      "Description": "Estimation, validation and prediction of kriging models. Important functions : km, print.km, plot.km, predict.km.",
+      "Depends": [
+        "methods"
+      ],
+      "Suggests": [
+        "rgenoud (>= 5.8-2.0)",
+        "foreach",
+        "doParallel",
+        "testthat",
+        "numDeriv"
+      ],
+      "License": "GPL-2 | GPL-3",
+      "URL": "https://dicekrigingclub.github.io/www/",
+      "NeedsCompilation": "yes",
+      "Author": "Olivier Roustant [aut, cre] (ORCID: <https://orcid.org/0009-0004-4709-7177>), David Ginsbourger [aut] (ORCID: <https://orcid.org/0000-0003-2724-2678>), Yves Deville [aut] (ORCID: <https://orcid.org/0000-0002-1233-488X>), Cl\u00e9ment Chevalier [ctb], Yann Richet [ctb] (ORCID: <https://orcid.org/0000-0002-5677-8458>)",
+      "Maintainer": "Olivier Roustant <roustant@insa-toulouse.fr>",
+      "Repository": "RSPM"
     },
     "DoE.base": {
       "Package": "DoE.base",

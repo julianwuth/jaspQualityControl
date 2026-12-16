@@ -10,10 +10,12 @@ Description: Investigate if a manufactured product adheres to a defined set of q
 License: GPL (>= 2)
 Encoding: UTF-8
 Imports:
+  AlgDesign,
   car,
   cowplot,
   daewr,
   desirability,
+  DiceKriging,
   DoE.base,
   EnvStats,
   FAdist,
