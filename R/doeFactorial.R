@@ -30,7 +30,7 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
     options[["factorialType"]] == "generalFullFactorial" # If the design type is general full factorial no need to select a design
 
   .doeFactorialDesignSummaryTable(jaspResults, options)
-  if (ready) {
+  if (ready && is.null(.doeFactorialDesignError(options))) {
     error <- try({
       design <- .doeFactorialGenerateDesign(jaspResults, options)
     })
@@ -43,6 +43,8 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
       return()
     }
 
+    .doeFactorialDefiningRelationTable(jaspResults, options, design)
+
     .doeFactorialAliasTable(jaspResults, options, design)
 
     .doeFactorialGenerateDesignTable(jaspResults, options, design)
@@ -53,16 +55,14 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
 }
 
 .getMaximumRow <- function(options) {
-  maxRowsFactorialDf <- data.frame("nFactors" = 2:12,
-                                   "nDesigns" = c(1, 2, 2, 3, 4, 5, 4, 4, 4, 4, 4))
   maxRowsSplitPlotDf <- data.frame("nFactors" = c(2, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7),
                                    "nHTC" = c(1, 1, 2, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3),
                                    "nDesigns" = c(1, 1, 1, 2, 1, 1, 3, 2, 1, 3, 3, 2, 3, 3, 2))
 
   if (options[["factorialType"]] == "factorialTypeDefault") {
     nFactors <- options[["numberOfCategorical"]]
-    nFactors <- pmin(12, nFactors)
-    nDesigns <- maxRowsFactorialDf$nDesigns[maxRowsFactorialDf$nFactors == nFactors]
+    # more than 20 factors keep the four rows of earlier versions
+    nDesigns <- if (nFactors <= 20) sum(.doeFactorialTwoLevelCatalogue()[["factors"]] == nFactors) else 4
   } else if (options[["factorialType"]] == "factorialTypeSplit") {
     nFactors <- options[["numberOfCategorical"]]
     nFactors <- pmin(7, nFactors)
@@ -73,6 +73,45 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
     nDesigns <- Inf
   }
  return(nDesigns)
+}
+
+# The two-level designs of the design table for 2 to 20 factors: the number of runs and the resolution of the first
+# (minimum aberration) design of FrF2::catlg with that number of factors and runs, which FrF2 creates by default, in 16 to
+# 128 runs, and also in 4 and 8 runs and the full factorial for up to 7 factors. The rows are in the same order as the
+# design table of the form (twoLevelCatalogue in inst/qml/doeFactorial.qml), which must list the same designs.
+# 16 to 20 factors keep the 16-run row of earlier versions (resolution "-"), so that the row numbers of saved analyses
+# still select the same designs; 16 runs hold at most 15 factors, so selecting it gives an error (.doeFactorialDesignError).
+.doeFactorialTwoLevelCatalogue <- function() {
+  designs <- list(
+    "2"  = list(c(4),                "Full"),
+    "3"  = list(c(4, 8),             c("III", "Full")),
+    "4"  = list(c(8, 16),            c("IV", "Full")),
+    "5"  = list(c(8, 16, 32),        c("III", "V", "Full")),
+    "6"  = list(c(8, 16, 32, 64),    c("III", "IV", "VI", "Full")),
+    "7"  = list(c(8, 16, 32, 64, 128), c("III", "IV", "IV", "VII", "Full")),
+    "8"  = list(c(16, 32, 64, 128),  c("IV", "IV", "V", "VIII")),
+    "9"  = list(c(16, 32, 64, 128),  c("III", "IV", "IV", "VI")),
+    "10" = list(c(16, 32, 64, 128),  c("III", "IV", "IV", "V")),
+    "11" = list(c(16, 32, 64, 128),  c("III", "IV", "IV", "V")),
+    "12" = list(c(16, 32, 64, 128),  c("III", "IV", "IV", "IV")),
+    "13" = list(c(16, 32, 64, 128),  c("III", "IV", "IV", "IV")),
+    "14" = list(c(16, 32, 64, 128),  c("III", "IV", "IV", "IV")),
+    "15" = list(c(16, 32, 64, 128),  c("III", "IV", "IV", "IV")),
+    "16" = list(c(16, 32, 64, 128),  c("-", "IV", "IV", "IV")),
+    "17" = list(c(16, 32, 64, 128),  c("-", "III", "IV", "IV")),
+    "18" = list(c(16, 32, 64, 128),  c("-", "III", "IV", "IV")),
+    "19" = list(c(16, 32, 64, 128),  c("-", "III", "IV", "IV")),
+    "20" = list(c(16, 32, 64, 128),  c("-", "III", "IV", "IV"))
+  )
+  catalogue <- do.call(rbind, lapply(names(designs), function(nFactors) {
+    data.frame(factors = as.numeric(nFactors), runs = designs[[nFactors]][[1]], resolution = designs[[nFactors]][[2]])
+  }))
+  return(catalogue)
+}
+
+# "Full factorial", or the fraction 1/2^p of the full factorial, e.g. "1/4 fraction" for 5 factors in 8 runs
+.doeFactorialFractionName <- function(nFactors, runs) {
+  return(ifelse(runs == 2^nFactors, "Full factorial", sprintf("1/%d fraction", 2^nFactors %/% runs)))
 }
 
 .doeFactorialBaseDependencies <- function() {
@@ -122,6 +161,11 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
     tb$addFootnote(gettext("Please select a row in the design table."))
     return()
   }
+  designError <- .doeFactorialDesignError(options)
+  if (!is.null(designError)) {
+    tb$setError(designError)
+    return()
+  }
   tb[["replications"]] <- designSpec[["replications"]]
   tb[["repetitions"]] <- designSpec[["repetitions"]]
   if (twoLevelDesign) {
@@ -157,6 +201,17 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
       tb$addFootnote(gettextf("The design is exported as '%1$s'.", basename(options[["exportDesignFile"]])))
     }
   }
+}
+
+# A selected design that cannot be generated, or NULL: a two-level design table row with fewer runs than the factors need
+.doeFactorialDesignError <- function(options) {
+  if (options[["factorialType"]] %in% c("generalFullFactorial", "factorialTypeSplit"))
+    return(NULL)
+  designSpec <- .doeFactorialGetSelectedDesign(NULL, options)
+  if (length(designSpec) == 0L || designSpec[["factors"]] < designSpec[["runs"]])
+    return(NULL)
+  return(gettextf("A %1$s-run design holds at most %2$s two-level factors. Select a design with %3$s or more runs.",
+                  designSpec[["runs"]], designSpec[["runs"]] - 1, 2 * designSpec[["runs"]]))
 }
 
 .doeFactorialGetSelectedDesign <- function(jaspResults, options) {
@@ -261,74 +316,24 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
         resolution = "Full"
       )
     }
+  } else if (nFactors <= 20) {
+    catalogue <- .doeFactorialTwoLevelCatalogue()
+    catalogue <- catalogue[catalogue[["factors"]] == nFactors, ]
+    designs <- data.frame(
+      name = .doeFactorialFractionName(nFactors, catalogue[["runs"]]),
+      runs = catalogue[["runs"]],
+      resolution = catalogue[["resolution"]]
+    )
   } else {
-    if (nFactors == 2) {
-      designs <- data.frame(
-        name = "Full factorial",
-        runs = 4,
-        resolution = "Full"
-      )
-    } else if (nFactors == 3) {
-      designs <- data.frame(
-        name = c("1/2 fraction", "Full factorial"),
-        runs = c(4, 8),
-        resolution = c("III", "Full")
-      )
-    } else if (nFactors == 4) {
-      designs <- data.frame(
-        name = c("1/2 fraction", "Full factorial"),
-        runs = c(8, 16),
-        resolution = c("IV", "Full")
-      )
-    } else if (nFactors == 5) {
-      designs <- data.frame(
-        name = c("1/4 fraction", "1/2 fraction", "Full factorial"),
-        runs = c(8, 16, 32),
-        resolution = c("III", "V", "Full")
-      )
-    } else if (nFactors == 6) {
-      designs <- data.frame(
-        name = c("1/8 fraction", "1/4 fraction", "1/2 fraction", "Full factorial"),
-        runs = c(8, 16, 32, 64),
-        resolution = c("III", "IV", "VI", "Full")
-      )
-    } else if (nFactors == 7) {
-      designs <- data.frame(
-        name = c("1/16 fraction", "1/8 fraction", "1/4 fraction", "1/2 fraction", "Full factorial"),
-        runs = c(8, 16, 32, 64, 128),
-        resolution = c("III", "IV", "IV", "VII", "Full")
-      )
-    } else if (nFactors == 8) {
-      designs <- data.frame(
-        name = c("1/16 fraction", "1/8 fraction", "1/4 fraction", "1/2 fraction"),
-        runs = c(16, 32, 64, 128),
-        resolution = c("IV", "IV", "V", "VIII")
-      )
-    } else if (nFactors == 9) {
-      designs <- data.frame(
-        name = c("1/32 fraction", "1/16 fraction", "1/8 fraction", "1/4 fraction"),
-        runs = c(16, 32, 64, 128),
-        resolution = c("III", "IV", "IV", "VI")
-      )
-    } else if (nFactors == 10) {
-      designs <- data.frame(
-        name = c("1/64 fraction", "1/32 fraction", "1/16 fraction", "1/8 fraction"),
-        runs = c(16, 32, 64, 128),
-        resolution = c("III", "IV", "IV", "V")
-      )
-    } else if (nFactors == 11) {
-      designs <- data.frame(
-        name = c("1/128 fraction", "1/64 fraction", "1/32 fraction", "1/16 fraction"),
-        runs = c(16, 32, 64, 128),
-        resolution = c("III", "IV", "IV", "V")
-      )
-    } else if (nFactors >= 12) {
-      designs <- data.frame(
-        name = c("1/256 fraction", "1/128 fraction", "1/64 fraction", "1/32 fraction"),
-        runs = c(16, 32, 64, 128),
-        resolution = c("III", "IV", "IV", "IV")
-      )
-    }
+    # more than 20 factors: the rows of earlier versions
+    designs <- data.frame(
+      name = c("1/256 fraction", "1/128 fraction", "1/64 fraction", "1/32 fraction"),
+      runs = c(16, 32, 64, 128),
+      resolution = c("III", "IV", "IV", "IV")
+    )
+  }
+  if (row > nrow(designs)) { # a row index left over from a design table with more rows selects no design
+    return(list())
   }
   design <- designs[row, ]
   design[["type"]] <- if (twoLevelDesign) "twoLevel" else "full"
@@ -461,6 +466,72 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
   return(result)
 }
 
+# The generators and the defining relation of the treatment factors of a regular two-level design, found from the design
+# itself (without blocks, centre points and replications), so that they hold for the default, the specified and the split-plot
+# designs alike. Every factor whose column is the product of earlier factors (up to the sign) is generated by them,
+# e.g. E = ABC; the other factors form the base design. A generator E = ABC gives the word ABCE (the product of the columns
+# of a word is the same in every run); the defining relation holds all products of the generator words, where the product
+# of two words keeps the letters that are in one of them only (A^2 = I). Returns the generators and the words with their
+# signs, in the order g1, g2, g1g2, g3, g1g3, ... (Montgomery, Design and Analysis of Experiments, ch. 8).
+.doeFactorialDefiningRelation <- function(design, maxGenerators = 16) {
+  dfDesign <- as.data.frame(design)
+  factors <- setdiff(colnames(dfDesign), "Blocks")
+  separator <- if (all(nchar(factors) == 1)) "" else ":"
+  x <- vapply(dfDesign[factors], function(column) as.numeric(as.character(column)), numeric(nrow(dfDesign)))
+  x <- unique(x[rowSums(x == 0) == 0, , drop = FALSE])
+  nFactors <- length(factors)
+  # in GF(2): a run at -1 is 1, the product of columns is the sum (exclusive or) of their bits, a constant column -1 is all 1
+  bits <- x < 0
+  basisBits <- list(rep(TRUE, nrow(bits))) # the intercept, so that a product of -1 in every run is found too
+  basisTerms <- list(c(TRUE, rep(FALSE, nFactors))) # intercept, then the factors whose sum gives the basis vector
+  pivots <- 1L
+  generatorTerms <- list()
+  for (j in seq_len(nFactors)) {
+    v <- bits[, j]
+    term <- c(FALSE, seq_len(nFactors) == j)
+    for (i in seq_along(basisBits)) {
+      if (v[pivots[i]]) {
+        v <- xor(v, basisBits[[i]])
+        term <- xor(term, basisTerms[[i]])
+      }
+    }
+    if (any(v)) {
+      basisBits[[length(basisBits) + 1L]] <- v
+      basisTerms[[length(basisTerms) + 1L]] <- term
+      pivots <- c(pivots, which(v)[1])
+    } else { # factor j is the product of the other factors of the word, with sign -1 when the intercept is in it
+      generatorTerms[[length(generatorTerms) + 1L]] <- term
+    }
+  }
+  wordName <- function(word, sign) paste0(if (sign < 0) "-" else "", paste(factors[word], collapse = separator))
+  generators <- vapply(generatorTerms, function(term) {
+    word <- term[-1]
+    generated <- max(which(word))
+    word[generated] <- FALSE
+    paste(factors[generated], "=", wordName(word, if (term[1]) -1 else 1))
+  }, character(1))
+  result <- list(generators = generators, words = character(0), lengths = numeric(0), nWords = 2^length(generatorTerms) - 1)
+  if (length(generatorTerms) == 0 || length(generatorTerms) > maxGenerators) {
+    return(result)
+  }
+  words <- matrix(FALSE, nrow = 0, ncol = nFactors)
+  signs <- numeric(0)
+  for (term in generatorTerms) {
+    generatorWord <- term[-1]
+    generatorSign <- if (term[1]) -1 else 1
+    products <- if (nrow(words) > 0) t(apply(words, 1, xor, generatorWord)) else words
+    words <- rbind(words, generatorWord, products)
+    signs <- c(signs, generatorSign, signs * generatorSign)
+  }
+  result[["words"]] <- vapply(seq_len(nrow(words)), function(i) wordName(words[i, ], signs[i]), character(1))
+  result[["lengths"]] <- unname(rowSums(words))
+  return(result)
+}
+
+.doeFactorialRomanNumeral <- function(number) {
+  return(as.character(utils::as.roman(number)))
+}
+
 .doeFactorialBlockAliasRow <- function(blockEffects) {
   if (length(blockEffects) == 0) {
     return(character(0))
@@ -492,8 +563,14 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
       nFactors    <- designSpec[["factors"]]
       k           <- log2(designSpec[["runs"]])
       p           <- nFactors - k
-      baseLabels  <- LETTERS[seq_len(k)]
-      addedLabels <- LETTERS[seq_len(p) + k]
+      # factor letters as in FrF2 and the design output: A, B, ..., H, J, K, ... (I is the identity). Earlier versions labelled
+      # the 9th factor I, so a generator for I (never a valid letter otherwise) marks such a saved input, with I, J, K, ...
+      # for the 9th, 10th, 11th factor
+      factorLetters <- LETTERS[-9]
+      if (any(grepl("^\\s*I\\s*=", entries, ignore.case = TRUE)))
+        factorLetters <- LETTERS
+      baseLabels  <- factorLetters[seq_len(k)]
+      addedLabels <- factorLetters[seq_len(p) + k]
 
       if (p == 0)
         stop(gettext("The selected design is a full factorial; no generators can be specified."))
@@ -599,6 +676,8 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
     if (options[["factorialType"]] == "factorialTypeDefault" && designSpec[["blocks"]] > 1) {
       blockEffects <- .doeFactorialBlockConfounding(design)
     }
+    if (options[["showDefiningRelation"]])
+      result[["definingRelation"]] <- .doeFactorialDefiningRelation(design)
     result[["aliases"]] <- list()
     result[["aliases"]]$data <- data.frame(Aliases = c(.doeFactorialBlockAliasRow(blockEffects), aliasRows))
     codes <- setdiff(names(as.data.frame(design)), "Blocks")
@@ -742,13 +821,14 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
 }
 
 .doeFactorialAliasTable <- function(jaspResults, options, design) {
-  if (!is.null(jaspResults[["showAliasStructure"]]) || !options[["showAliasStructure"]] || !options[["factorialType"]] == "factorialTypeDefault") {
+  if (!is.null(jaspResults[["showAliasStructure"]]) || !options[["showAliasStructure"]] || options[["factorialType"]] == "generalFullFactorial") {
     return()
   }
-  tb <- createJaspTable(title = gettext("Alias Structure"), position = 2L)
+  tb <- createJaspTable(title = gettext("Alias Structure"), position = 3L)
   tb$dependOn(options = c("showAliasStructure", .doeFactorialBaseDependencies()))
   jaspResults[["showAliasStructure"]] <- tb
-  if (jaspResults$getError()) {
+  if (jaspResults$getError() || is.null(design)) {
+    .doeFactorialNoGeneratorsFootnote(tb, options, design)
     return()
   }
   tb$setData(design[["aliases"]]$data)
@@ -759,12 +839,63 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
   }
 }
 
+.doeFactorialNoGeneratorsFootnote <- function(tb, options, design) {
+  if (is.null(design) && options[["factorialType"]] == "factorialTypeSpecify")
+    tb$addFootnote(gettext("Enter the design generators (e.g. E=ABC) to show this table."))
+}
+
+.doeFactorialDefiningRelationTable <- function(jaspResults, options, design, maxWords = 63) {
+  if (!is.null(jaspResults[["showDefiningRelation"]]) || !options[["showDefiningRelation"]] || options[["factorialType"]] == "generalFullFactorial") {
+    return()
+  }
+  tb <- createJaspTable(title = gettext("Defining Relation"), position = 2L)
+  tb$addColumnInfo(name = "term", title = "", type = "string")
+  tb$addColumnInfo(name = "value", title = gettext("Value"), type = "string")
+  tb$dependOn(options = c("showDefiningRelation", .doeFactorialBaseDependencies()))
+  jaspResults[["showDefiningRelation"]] <- tb
+  if (jaspResults$getError() || is.null(design)) {
+    .doeFactorialNoGeneratorsFootnote(tb, options, design)
+    return()
+  }
+  relation <- design[["definingRelation"]]
+  if (length(relation[["generators"]]) == 0) {
+    tb$setData(data.frame(
+      term = c(gettext("Generators"), gettext("Defining relation"), gettext("Resolution")),
+      value = c(gettext("None (full factorial)"), "I", gettext("Full"))
+    ))
+  } else {
+    rows <- data.frame(term = gettext("Generators"), value = paste(relation[["generators"]], collapse = ", "))
+    if (length(relation[["words"]]) > 0) {
+      lengths <- relation[["lengths"]]
+      shown <- seq_along(lengths)
+      if (length(shown) > maxWords) { # the shortest words, in the order of the defining relation
+        shown <- sort(order(lengths, seq_along(lengths))[seq_len(maxWords)])
+        tb$addFootnote(gettextf("The defining relation has %1$s words; only the %2$s shortest are shown.", length(lengths), maxWords))
+      }
+      wordLengths <- seq(min(3, lengths), max(lengths))
+      pattern <- paste0("A", wordLengths, " = ", vapply(wordLengths, function(l) sum(lengths == l), numeric(1)), collapse = ", ")
+      rows <- rbind(rows, data.frame(
+        term = c(gettext("Defining relation"), gettext("Resolution"), gettext("Word length pattern")),
+        value = c(paste(c("I", relation[["words"]][shown]), collapse = " = "), .doeFactorialRomanNumeral(min(lengths)), pattern)
+      ))
+    } else {
+      tb$addFootnote(gettextf("The defining relation has %s words; it is too long to show.", format(relation[["nWords"]], scientific = FALSE, big.mark = ",")))
+    }
+    tb$setData(rows)
+    tb$addFootnote(gettext("Each word of the defining relation is a product of factor columns that equals +1 in every run (-1 for a word with a minus sign). Two effects are aliased when their product is a word; the resolution is the length of the shortest word."))
+  }
+  if (!is.null(design[["aliases"]]$factorKey))
+    tb$addFootnote(design[["aliases"]]$factorKey)
+  if (options[["factorialType"]] == "factorialTypeDefault" && options[["blocks"]] != "1")
+    tb$addFootnote(gettext("The defining relation is that of the treatment factors; the effects confounded with the blocks are shown in the Alias Structure table."))
+}
+
 .doeFactorialGenerateDesignTable <- function(jaspResults, options, design) {
   if (!is.null(jaspResults[["displayDesign"]]) || !options[["displayDesign"]]) {
     return()
   }
   df <- .doeRsmCategorical2df(options[["categoricalVariables"]])
-  tb <- createJaspTable(title = gettext("Factorial Design"), position = 3L)
+  tb <- createJaspTable(title = gettext("Factorial Design"), position = 4L)
   factorNames <- jaspBase::decodeColNames(df[["name"]])
   metadataTitle <- function(title) if (title %in% factorNames) gettextf("%s (design)", title) else title
   tb$addColumnInfo(name = "ro", title = metadataTitle(gettext("Run Order")), type = "integer")

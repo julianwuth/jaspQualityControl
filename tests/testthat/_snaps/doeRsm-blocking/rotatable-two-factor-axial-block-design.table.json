@@ -1,0 +1,113 @@
+{
+  "casesAcrossColumns": false,
+  "data": [
+    {
+      "Block": "1",
+      "run.order": 5,
+      "std.order": 1,
+      "x1": -1,
+      "x2": -1
+    },
+    {
+      "Block": "1",
+      "run.order": 3,
+      "std.order": 2,
+      "x1": 1,
+      "x2": -1
+    },
+    {
+      "Block": "1",
+      "run.order": 4,
+      "std.order": 3,
+      "x1": -1,
+      "x2": 1
+    },
+    {
+      "Block": "1",
+      "run.order": 1,
+      "std.order": 4,
+      "x1": 1,
+      "x2": 1
+    },
+    {
+      "Block": "1",
+      "run.order": 2,
+      "std.order": 5,
+      "x1": 0,
+      "x2": 0
+    },
+    {
+      "Block": "2",
+      "run.order": 7,
+      "std.order": 6,
+      "x1": -1.4142135623730951,
+      "x2": 0
+    },
+    {
+      "Block": "2",
+      "run.order": 6,
+      "std.order": 7,
+      "x1": 1.4142135623730951,
+      "x2": 0
+    },
+    {
+      "Block": "2",
+      "run.order": 10,
+      "std.order": 8,
+      "x1": 0,
+      "x2": -1.4142135623730951
+    },
+    {
+      "Block": "2",
+      "run.order": 8,
+      "std.order": 9,
+      "x1": 0,
+      "x2": 1.4142135623730951
+    },
+    {
+      "Block": "2",
+      "run.order": 9,
+      "std.order": 10,
+      "x1": 0,
+      "x2": 0
+    }
+  ],
+  "footnotes": [],
+  "name": "designTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "run.order",
+        "title": "Run order",
+        "type": "integer"
+      },
+      {
+        "name": "std.order",
+        "title": "Standard order",
+        "type": "integer"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "x1",
+        "overTitle": "Continuous factors",
+        "title": "A",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "x2",
+        "overTitle": "Continuous factors",
+        "title": "B",
+        "type": "number"
+      },
+      {
+        "name": "Block",
+        "title": "Block",
+        "type": "string"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Response Surface Design - Central Composite Design"
+}

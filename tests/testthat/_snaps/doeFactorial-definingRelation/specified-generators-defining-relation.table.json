@@ -1,0 +1,48 @@
+{
+  "casesAcrossColumns": false,
+  "data": [
+    {
+      "term": "Generators",
+      "value": "E = ABC, F = BCD"
+    },
+    {
+      "term": "Defining relation",
+      "value": "I = ABCE = BCDF = ADEF"
+    },
+    {
+      "term": "Resolution",
+      "value": "IV"
+    },
+    {
+      "term": "Word length pattern",
+      "value": "A3 = 0, A4 = 3"
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Each word of the defining relation is a product of factor columns that equals +1 in every run (-1 for a word with a minus sign). Two effects are aliased when their product is a word; the resolution is the length of the shortest word."
+    }
+  ],
+  "name": "showDefiningRelation",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "term",
+        "title": "",
+        "type": "string"
+      },
+      {
+        "name": "value",
+        "title": "Value",
+        "type": "string"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Defining Relation"
+}

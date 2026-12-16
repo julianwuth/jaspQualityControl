@@ -1,0 +1,98 @@
+{
+  "casesAcrossColumns": true,
+  "data": [
+    {
+      "alpha": 1.4142135623730951,
+      "axial": 1,
+      "baseBlocks": 2,
+      "baseRuns": 10,
+      "catFactors": 0,
+      "contFactors": 2,
+      "cube": 1,
+      "replicates": 1,
+      "title": "Value",
+      "totalBlocks": 2,
+      "totalRuns": 10
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "The axial points and their centre points form a block of their own, after the cube block(s). With a random run order, the runs are randomised within each block."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "The blocks are orthogonal: the block effects do not change the estimates of the coefficients of the second-order model."
+    }
+  ],
+  "name": "doeRsmDesignSummaryTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "title",
+        "title": "Variable",
+        "type": "string"
+      },
+      {
+        "name": "contFactors",
+        "title": "Continuous factors",
+        "type": "integer"
+      },
+      {
+        "name": "catFactors",
+        "title": "Discrete factors",
+        "type": "integer"
+      },
+      {
+        "name": "baseRuns",
+        "title": "Base runs",
+        "type": "integer"
+      },
+      {
+        "name": "baseBlocks",
+        "title": "Base blocks",
+        "type": "integer"
+      },
+      {
+        "name": "replicates",
+        "title": "Replicates",
+        "type": "integer"
+      },
+      {
+        "name": "totalRuns",
+        "title": "Total runs",
+        "type": "integer"
+      },
+      {
+        "name": "totalBlocks",
+        "title": "Total blocks",
+        "type": "integer"
+      },
+      {
+        "name": "cube",
+        "title": "Centre points in cube",
+        "type": "integer"
+      },
+      {
+        "name": "axial",
+        "title": "Centre points in axial",
+        "type": "integer"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "alpha",
+        "title": "α",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Design Summary"
+}

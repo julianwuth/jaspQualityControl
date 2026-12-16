@@ -40,7 +40,7 @@
 #'   \item \code{"factorialTypeSplit"}: Generate a two-level split-plot design containing hard-to-change factors.
 #'   \item \code{"generalFullFactorial"}: Generate a general full factorial design.
 #' }
-#' @param factorialTypeSpecifyGenerators, Specify the generator for the design.
+#' @param factorialTypeSpecifyGenerators, Specify one generator per added factor, e.g. E=ABC on one line and F=BCD on the next, or only the products (ABC, BCD) in the order of the added factors. The factors are coded A, B, C, ... in the order of the factor table, skipping I (I is the identity of the defining relation), so the 9th factor is J, as in the Defining Relation table. The added factors are the last ones; their generators use only the first (base) factors.
 #' @param numberOfCategorical, Set the total number of factors in the design.
 #' @param replications, Select the number of replications of the whole design.
 #' @param runOrder, Whether to sort the runs in the design by run order or standard order.
@@ -49,7 +49,9 @@
 #'   \item \code{"runOrderStandard"}: Sort the runs in standard (non-randomized) order.
 #' }
 #' @param selectedDesign2, Select one of the pre-set designs by clicking on it in the table.
-#' @param showAliasStructure, Check to display the alias structure of the generated design. Only available for two-level factorial designs with the default generator.
+#' @param showAliasStructure, Check to display the alias structure of the generated design: the main effects and 2-factor interactions that are aliased with each other (and the effects confounded with blocks). Available for all two-level designs, not for general full factorial designs.
+#'    Defaults to \code{FALSE}.
+#' @param showDefiningRelation, Check to display the generators of the design (e.g. E = ABC: the column of factor E is the product of the columns of A, B and C), its defining relation (all words that equal the identity column I, the products of the generator words, e.g. I = ABCE = BCDF = ADEF) and its resolution (the length of the shortest word). A full factorial design has no generators. For blocked designs, the relation is that of the treatment factors; the effects confounded with blocks are listed in the alias structure. Not available for general full factorial designs, which are not two-level fractions. See Montgomery (2020), Design and Analysis of Experiments, chapter 8.
 #'    Defaults to \code{FALSE}.
 #' @param ... options that are not an argument of this function: the options of an older version of the
 #'   analysis, to be used together with `version`. They are upgraded to the options of this version.
@@ -71,7 +73,7 @@ doeFactorial <- function(
           numberOfCategorical = 3,
           plotHeight = 320,
           plotWidth = 480,
-          randomSeed = 65398,
+          randomSeed = 50556,
           replications = 1,
           runOrder = "runOrderRandom",
           seed = 1,
@@ -80,6 +82,7 @@ doeFactorial <- function(
           selectedRow = -1,
           setSeed = FALSE,
           showAliasStructure = FALSE,
+          showDefiningRelation = FALSE,
           ...) {
 
    options <- mget(setdiff(names(formals(sys.function())), "..."), envir = environment(), inherits = FALSE)

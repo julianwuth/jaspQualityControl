@@ -77,7 +77,7 @@ Form
 					width:						250 * preferencesModel.uiScale
 					visible:					factorialTypeSpecify.checked
 					title:						qsTr("Design generator")
-					info:						qsTr("Specify the generator for the design.")
+					info:						qsTr("Specify one generator per added factor, e.g. E=ABC on one line and F=BCD on the next, or only the products (ABC, BCD) in the order of the added factors. The factors are coded A, B, C, ... in the order of the factor table, skipping I (I is the identity of the defining relation), so the 9th factor is J, as in the Defining Relation table. The added factors are the last ones; their generators use only the first (base) factors.")
 					textType:					JASP.TextTypeSource
 				}
 			}
@@ -85,7 +85,6 @@ Form
 			RadioButton
 			{
 				id:								factorialTypeSplit
-				visible:						numberOfCategorical.value > 3 | factorialRuns.currentIndex > 0
 				name:							"factorialTypeSplit"
 				label:							qsTr("2-level split-plot (hard-to-change factors)")
 				info:							qsTr("Generate a two-level split-plot design containing hard-to-change factors.")
@@ -176,6 +175,30 @@ Form
 		TableView
 		{
 			property int designDataColumns : 3
+			// Runs and resolution of the default two-level designs (the first, minimum aberration, design of FrF2's catalogue
+			// with that number of factors and runs) for 2 to 20 factors. Keep in sync with .doeFactorialTwoLevelCatalogue() in
+			// R/doeFactorial.R; tests/testthat/test-doeFactorial-catalogue.R compares them.
+			property var twoLevelCatalogue: ({
+				2:	[[4, "Full"]],
+				3:	[[4, "III"], [8, "Full"]],
+				4:	[[8, "IV"], [16, "Full"]],
+				5:	[[8, "III"], [16, "V"], [32, "Full"]],
+				6:	[[8, "III"], [16, "IV"], [32, "VI"], [64, "Full"]],
+				7:	[[8, "III"], [16, "IV"], [32, "IV"], [64, "VII"], [128, "Full"]],
+				8:	[[16, "IV"], [32, "IV"], [64, "V"], [128, "VIII"]],
+				9:	[[16, "III"], [32, "IV"], [64, "IV"], [128, "VI"]],
+				10:	[[16, "III"], [32, "IV"], [64, "IV"], [128, "V"]],
+				11:	[[16, "III"], [32, "IV"], [64, "IV"], [128, "V"]],
+				12:	[[16, "III"], [32, "IV"], [64, "IV"], [128, "IV"]],
+				13:	[[16, "III"], [32, "IV"], [64, "IV"], [128, "IV"]],
+				14:	[[16, "III"], [32, "IV"], [64, "IV"], [128, "IV"]],
+				15:	[[16, "III"], [32, "IV"], [64, "IV"], [128, "IV"]],
+				16:	[[16, "-"], [32, "IV"], [64, "IV"], [128, "IV"]],
+				17:	[[16, "-"], [32, "III"], [64, "IV"], [128, "IV"]],
+				18:	[[16, "-"], [32, "III"], [64, "IV"], [128, "IV"]],
+				19:	[[16, "-"], [32, "III"], [64, "IV"], [128, "IV"]],
+				20:	[[16, "-"], [32, "III"], [64, "IV"], [128, "IV"]]
+			})
 			property var designData: // it would be better to generate this...
 			{
 				if (numberOfLevels.value > 2) {
@@ -262,79 +285,24 @@ Form
 										"Full factorial", 2**numberOfCategorical.intValue, "Full"
 									];
 						}
-					} else {
-						if (val == 2) {
+					} else if (val > 20) { // the rows of earlier versions
 						return	[
-									"Full factorial", 4, "Full"
+									"1/256 fraction", 16, "III",
+									"1/128 fraction", 32, "IV",
+									"1/64 fraction", 64, "IV",
+									"1/32 fraction", 128,  "IV",
 								];
-						} else if (val == 3) {
-							return	[
-										"1/2 fraction", 4, "III",
-										"Full factorial", 8, "Full"
-									];
-						} else if (val == 4) {
-							return	[
-										"1/2 fraction", 8, "IV",
-										"Full factorial", 16, "Full"
-									];
-						} else if (val == 5) {
-							return	[
-										"1/4 fraction", 8, "III",
-										"1/2 fraction", 16, "V",
-										"Full factorial", 32, "Full",
-									];
-						} else if (val == 6) {
-							return	[
-										"1/8 fraction", 8, "III",
-										"1/4 fraction", 16, "IV",
-										"1/2 fraction", 32, "VI",
-										"Full factorial", 64, "Full",
-									];
-						} else if (val == 7) {
-							return	[
-										"1/16 fraction", 8, "III",
-										"1/8 fraction", 16, "IV",
-										"1/4 fraction", 32, "IV",
-										"1/2 fraction", 64, "VII",
-										"Full factorial", 128, "Full",
-									];
-						} else if (val == 8) {
-							return	[
-										"1/16 fraction", 16, "IV",
-										"1/8 fraction", 32, "IV",
-										"1/4 fraction", 64, "V",
-										"1/2 fraction", 128, "VIII"
-									];
-						} else if (val == 9) {
-							return	[
-										"1/32 fraction", 16, "III",
-										"1/16 fraction", 32, "IV",
-										"1/8 fraction", 64, "IV",
-										"1/4 fraction", 128, "VI"
-									];
-						} else if (val == 10) {
-							return	[
-										"1/64 fraction", 16, "III",
-										"1/32 fraction", 32, "IV",
-										"1/16 fraction", 64, "IV",
-										"1/8 fraction", 128, "V",
-									];
-						} else if (val == 11) {
-							return	[
-										"1/128 fraction", 16, "III",
-										"1/64 fraction", 32, "IV",
-										"1/32 fraction", 64, "IV",
-										"1/16 fraction", 128, "V",
-									];
-						} else if (val >= 12) {
-							return	[
-										"1/256 fraction", 16, "III",
-										"1/128 fraction", 32, "IV",
-										"1/64 fraction", 64, "IV",
-										"1/32 fraction", 128,  "IV",
-									];
+					} else {
+						const designs = twoLevelCatalogue[val]
+						if (designs === undefined)
+							return []
+						let rows = []
+						for (let i = 0; i < designs.length; i++) {
+							const runs = designs[i][0]
+							rows.push(runs === 2**val ? "Full factorial" : "1/" + (2**val / runs) + " fraction", runs, designs[i][1])
 						}
-					}		
+						return rows
+					}
 				}
 			}
 
@@ -387,10 +355,6 @@ Form
 					text						: tableView.getDefaultValue(columnIndex, rowIndex)
 					anchors.verticalCenter		: parent.verticalCenter
 					anchors.horizontalCenter	: parent.horizontalCenter
-					onTextChanged:
-					{
-						selectedDesign2.itemChanged(columnIndex, rowIndex, value, inputType)
-					}
 				}
 			}
 
@@ -448,7 +412,8 @@ Form
 
 		IntegerField { name: "selectedRow"; label: qsTr("debug selected row"); defaultValue: selectedDesign2.rowSelected; negativeValues: true; visible: false }
 		IntegerField { name: "selectedCol"; label: qsTr("debug selected col"); defaultValue: selectedDesign2.colSelected; negativeValues: true; visible: false }
-		CheckBox { name: "showAliasStructure"; label: qsTr("Alias structure"); enabled: factorialTypeDefault.checked; info: qsTr("Check to display the alias structure of the generated design. Only available for two-level factorial designs with the default generator.")}
+		CheckBox { name: "showDefiningRelation"; label: qsTr("Generators and defining relation"); enabled: !generalFullFactorial.checked; info: qsTr("Check to display the generators of the design (e.g. E = ABC: the column of factor E is the product of the columns of A, B and C), its defining relation (all words that equal the identity column I, the products of the generator words, e.g. I = ABCE = BCDF = ADEF) and its resolution (the length of the shortest word). A full factorial design has no generators. For blocked designs, the relation is that of the treatment factors; the effects confounded with blocks are listed in the alias structure. Not available for general full factorial designs, which are not two-level fractions. See Montgomery (2020), Design and Analysis of Experiments, chapter 8.")}
+		CheckBox { name: "showAliasStructure"; label: qsTr("Alias structure"); enabled: !generalFullFactorial.checked; info: qsTr("Check to display the alias structure of the generated design: the main effects and 2-factor interactions that are aliased with each other (and the effects confounded with blocks). Available for all two-level designs, not for general full factorial designs.")}
 		SetSeed{ info: qsTr("Set a seed to reproduce a certain random order. Without it, a seed is drawn when the analysis is created and saved with it, so the run order stays the same when the file is reopened. The seed used is shown below the design table.") }
 		// Seed drawn once when the form is created; stored in the options (and the .jasp file) so the run order survives reopening
 		IntegerField { name: "randomSeed"; defaultValue: Math.floor(Math.random() * 999999) + 1; min: 1; max: 999999; visible: false }

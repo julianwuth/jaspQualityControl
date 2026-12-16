@@ -39,8 +39,9 @@
 #' @param codedOutput, Display the factor levels in coded units instead of the given units.
 #'    Defaults to \code{FALSE}.
 #' @param continuousVariables, Set the names and the low and high levels of the continuous factors.
+#' @param cubeBlocks, Split the cube points into this number of blocks, each with the cube centre points. The blocks are confounded with interactions of three or more factors, so that main effects and 2-factor interactions stay clear of them; with few factors only 1 or 2 cube blocks are possible.
 #' @param customAxialBlock, Enter the number of axial centre points.
-#' @param customCubeBlock, Enter the number of cube centre points.
+#' @param customCubeBlock, Enter the number of cube centre points (per cube block when the cube is split into blocks).
 #' @param designType, Select the type of response surface design to generate. See the background section below.
 #' \itemize{
 #'   \item \code{"centralCompositeDesign"}: Generate a central composite design.
@@ -57,7 +58,9 @@
 #'   \item \code{"runOrderRandom"}: Sort the runs in the randomized order in which they should be carried out.
 #'   \item \code{"runOrderStandard"}: Sort the runs in standard (non-randomized) order.
 #' }
-#' @param selectedDesign2, Select one of the pre-set designs by clicking on it in the table.
+#' @param selectedDesign2, Select one of the pre-set designs by clicking on it in the table. From 5 continuous factors on, the last central composite design has a half-fraction cube (the last factor is the product of the others). Its centre points make the design (nearly) orthogonally blocked when the axial points are run in a separate block; for 5 to 8 factors its alpha is rotatable, for 9 and 10 factors alpha is the orthogonal blocking value, so those designs are neither rotatable nor face-centred.
+#' @param separateAxialBlock, Run the central composite design in blocks: the cube points with their centre points first, then the axial (star) points with their centre points as a block of their own. The centre points of the cube and of the axial block are set in the design table or under Center points (Cube block, Axial block). The blocks are orthogonal (the block effects do not change the estimates of the second-order model) when alpha squared equals F(2k + a0) / (2(F + F0)), with F cube points, k factors, F0 centre points in all cube blocks and a0 in the axial block (Myers, Montgomery & Anderson-Cook, 2016, section 8.4.9); the design summary says whether this holds and which alpha would give it. Unchecked, all runs are in one block.
+#'    Defaults to \code{FALSE}.
 #' @param ... options that are not an argument of this function: the options of an older version of the
 #'   analysis, to be used together with `version`. They are upgraded to the options of this version.
 #' @export
@@ -71,6 +74,7 @@ doeResponseSurfaceMethodology <- function(
           centerPointType = "default",
           codedOutput = FALSE,
           continuousVariables = list(list(levels = list("Row 0", "Row 1"), name = "data 1", values = list("A", "B")), list(levels = list("Row 0", "Row 1"), name = "data 2", values = list(-1, -1)), list(levels = list("Row 0", "Row 1"), name = "data 3", values = list(1, 1))),
+          cubeBlocks = "1",
           customAlphaValue = 0,
           customAxialBlock = 0,
           customCubeBlock = 0,
@@ -87,6 +91,7 @@ doeResponseSurfaceMethodology <- function(
           selectedCol = -1,
           selectedDesign2 = list(list(levels = list("Row 0", "Row 1"), name = "data 1", values = list(13, 14)), list(levels = list("Row 0", "Row 1"), name = "data 2", values = list(5, 6)), list(levels = list("Row 0", "Row 1"), name = "data 3", values = list(0, 3)), list(levels = list("Row 0", "Row 1"), name = "data 4", values = list(0, 3)), list(levels = list("Row 0", "Row 1"), name = "data 5", values = list(1.414, 1.414))),
           selectedRow = -1,
+          separateAxialBlock = FALSE,
           setSeed = FALSE,
           ...) {
 
@@ -104,7 +109,7 @@ doeResponseSurfaceMethodology <- function(
       jaspBase::storeDataSet(data)
    }
 
-   optionsWithFormula <- c("categoricalVariables", "continuousVariables", "selectedDesign2")
+   optionsWithFormula <- c("categoricalVariables", "continuousVariables", "cubeBlocks", "selectedDesign2")
    for (name in optionsWithFormula) {
       if ((name %in% optionsWithFormula) && inherits(options[[name]], "formula")) options[[name]] = jaspBase::jaspFormula(options[[name]], data)   }
 

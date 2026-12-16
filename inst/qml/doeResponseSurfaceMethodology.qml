@@ -49,6 +49,7 @@ Form
 				+ "## " + qsTr("References") + "\n"
 				+ "- Automotive Industry Action Group (2005). *Statistical process control (SPC) - Reference manual*. AIAG." + "\n"
 				+ "- Box, G. E. P., & Wilson, K. B. (1951). On the experimental attainment of optimum conditions. *Journal of the Royal Statistical Society, Series B, 13*(1), 1-45." + "\n"
+				+ "- Myers, R. H., Montgomery, D. C., & Anderson-Cook, C. M. (2016). *Response surface methodology: Process and product optimization using designed experiments* (4th ed.). Wiley." + "\n"
 				+ "- Dodson, L., Dodson, M., & Klerx, R. (2010). *A study of the hierarchical ordering principle and the effect heredity principle in factorial experimental designs*. 10th Annual Conference of ENBIS, Antwerp." + "\n"
 
 	Common.ShowAndExportDesign {}
@@ -175,27 +176,33 @@ Form
 							];
 						case 5:	return	[
 								"Full", 52, 10, 0, 0, 2.378,
-								"Full", 54, 12, 8, 4, 2.366
+								"Full", 54, 12, 8, 4, 2.366,
+								"Half", 33, 7, 6, 1, 2
 							];
 						case 6:	return	[
 								"Full", 90, 14, 0, 0, 2.828,
-								"Full", 90, 14, 8, 6, 2.828
+								"Full", 90, 14, 8, 6, 2.828,
+								"Half", 50, 6, 5, 1, 2.378
 							];
 						case 7:	return	[
 								"Full", 152, 10, 0, 0, 3.364,
-								"Full", 160, 18, 8, 10, 3.364
+								"Full", 160, 18, 8, 10, 3.364,
+								"Half", 85, 7, 4, 3, 2.828
 							];
 						case 8:	return	[
 								"Full", 282, 10, 0, 0, 4,
-								"Full", 288, 16, 8, 8, 4
+								"Full", 288, 16, 8, 8, 4,
+								"Half", 153, 9, 2, 7, 3.364
 							];
 						case 9:	return	[
 								"Full", 540, 10, 0, 0, 4.76,
-								"Full", 544, 14, 8, 6, 4.76
+								"Full", 544, 14, 8, 6, 4.76,
+								"Half", 288, 14, 8, 6, 3.411
 							];
 						case 10:	return	[
 								"Full", 1054, 10, 0, 0, 5.66,
-								"Full", 1056, 12, 8, 4, 5.66
+								"Full", 1056, 12, 8, 4, 5.66,
+								"Half", 544, 12, 8, 4, 3.437
 							];
 					}
 				}
@@ -216,7 +223,7 @@ Form
 
 			id					: selectedDesign2
 			infoLabel			: qsTr("Design table")
-			info				: qsTr("Select one of the pre-set designs by clicking on it in the table.")
+			info				: qsTr("Select one of the pre-set designs by clicking on it in the table. From 5 continuous factors on, the last central composite design has a half-fraction cube (the last factor is the product of the others). Its centre points make the design (nearly) orthogonally blocked when the axial points are run in a separate block; for 5 to 8 factors its alpha is rotatable, for 9 and 10 factors alpha is the orthogonal blocking value, so those designs are neither rotatable nor face-centred.")
 			implicitWidth		: form.implicitWidth
 			implicitHeight		: 250 * preferencesModel.uiScale
 
@@ -263,10 +270,6 @@ Form
 					text						: tableView.getDefaultValue(columnIndex, rowIndex)
 					anchors.verticalCenter		: parent.verticalCenter
 					anchors.horizontalCenter	: parent.horizontalCenter
-					onTextChanged:
-					{
-						selectedDesign2.itemChanged(columnIndex, rowIndex, value, inputType)
-					}
 				}
 			}
 
@@ -364,7 +367,7 @@ Form
 				DoubleField
 				{
 					label	: centralCompositeDesign.checked ? qsTr("Cube block") : "";
-					info	: centralCompositeDesign.checked ? qsTr("Enter the number of cube centre points.") : qsTr("Enter the number of centre points.")
+					info	: centralCompositeDesign.checked ? qsTr("Enter the number of cube centre points (per cube block when the cube is split into blocks).") : qsTr("Enter the number of centre points.")
 					name	: "customCubeBlock"
 					min		: 0
 				}
@@ -376,6 +379,29 @@ Form
 					min			: 0
 					visible		: centralCompositeDesign.checked
 				}
+			}
+		}
+
+		CheckBox
+		{
+			id:			separateAxialBlock
+			name:		"separateAxialBlock"
+			label:		qsTr("Axial points in a separate block")
+			visible:	centralCompositeDesign.checked
+			info:		qsTr("Run the central composite design in blocks: the cube points with their centre points first, then the axial (star) points with their centre points as a block of their own. The centre points of the cube and of the axial block are set in the design table or under Center points (Cube block, Axial block). The blocks are orthogonal (the block effects do not change the estimates of the second-order model) when alpha squared equals F(2k + a0) / (2(F + F0)), with F cube points, k factors, F0 centre points in all cube blocks and a0 in the axial block (Myers, Montgomery & Anderson-Cook, 2016, section 8.4.9); the design summary says whether this holds and which alpha would give it. Unchecked, all runs are in one block.")
+
+			DropDown
+			{
+				name:				"cubeBlocks"
+				label:				qsTr("Cube blocks")
+				info:				qsTr("Split the cube points into this number of blocks, each with the cube centre points. The blocks are confounded with interactions of three or more factors, so that main effects and 2-factor interactions stay clear of them; with few factors only 1 or 2 cube blocks are possible.")
+				indexDefaultValue:	0
+				values: [
+					{ label: "1", value: "1"},
+					{ label: "2", value: "2"},
+					{ label: "4", value: "4"},
+					{ label: "8", value: "8"}
+				]
 			}
 		}
 

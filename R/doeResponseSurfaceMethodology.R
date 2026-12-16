@@ -23,7 +23,9 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
   if (ready)
     .doeRsmDesignSummaryTable(jaspResults, options)
 
-  if (ready && !jaspResults$getError() && options[["displayDesign"]]) {
+  # a row index left over from a design table with more rows (e.g. after lowering the number of factors) selects no design
+  if (ready && !jaspResults$getError() && options[["displayDesign"]] && is.null(.doeRsmDesignError(options)) &&
+      length(.doeGetSelectedDesign(options)) != 0L) {
 
     design <- .doeRsmGenerateDesign(options, jaspResults)
     .doeRsmGenerateDesignTable(jaspResults, options, design)
@@ -53,32 +55,41 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
 
   tb$addColumnInfo(name = "baseRuns",    title = gettext("Base runs"),              type = "integer")
 
-  if (!options[["designType"]] == "centralCompositeDesign")
+  ccdBlocked <- options[["designType"]] == "centralCompositeDesign" && options[["separateAxialBlock"]]
+  if (!options[["designType"]] == "centralCompositeDesign" || ccdBlocked)
     tb$addColumnInfo(name = "baseBlocks",  title = gettext("Base blocks"),            type = "integer")
 
   tb$addColumnInfo(name = "replicates",  title = gettext("Replicates"),             type = "integer")
   tb$addColumnInfo(name = "totalRuns",   title = gettext("Total runs"),             type = "integer")
 
 
-  if (!options[["designType"]] == "centralCompositeDesign")
+  if (!options[["designType"]] == "centralCompositeDesign" || ccdBlocked)
     tb$addColumnInfo(name = "totalBlocks", title = gettext("Total blocks"),           type = "integer")
 
   if (options[["designType"]] == "centralCompositeDesign") {
-    tb$addColumnInfo(name = "cube",         title = gettext("Centre points in cube"),  type = "integer")
+    cubeTitle <- if (ccdBlocked && options[["cubeBlocks"]] != "1") gettext("Centre points per cube block") else gettext("Centre points in cube")
+    tb$addColumnInfo(name = "cube",         title = cubeTitle,                         type = "integer")
     tb$addColumnInfo(name = "axial",        title = gettext("Centre points in axial"), type = "integer")
     tb$addColumnInfo(name = "alpha",        title = "\U03B1",                          type = "number")
   } else {
     tb$addColumnInfo(name = "centerpoints", title = gettext("Centre points"),          type = "integer")
   }
   tb$transpose <- TRUE
+  tb$dependOn(options = c(
+    "numberOfContinuous", "continuousVariables", "numberOfCategorical", "selectedRow", "replicates", "selectedDesign2",
+    "alphaType", "customAlphaValue", "centerPointType", "customCubeBlock", "customAxialBlock",
+    "designType", "displayDesign", "categoricalNoLevels", "categoricalVariables", "separateAxialBlock", "cubeBlocks"
+  ))
 
   tb[["title"]]       <- gettext("Value")
   tb[["contFactors"]] <- options[["numberOfContinuous"]]
   tb[["catFactors"]]  <- options[["numberOfCategorical"]]
 
-  if (options[["designType"]] == "boxBehnkenDesign" && options[["numberOfContinuous"]] == 8L) {
-    # yes 8 variables is not possible. Ideally the GUI would forbid this but that's not possible.
-    jaspResults$setError(gettext("Box-BehnkenDesign are not supported for 8 variables."))
+  jaspResults[["doeRsmDesignSummaryTable"]] <- tb
+
+  designError <- .doeRsmDesignError(options)
+  if (!is.null(designError)) {
+    tb$setError(designError)
     return()
   }
 
@@ -106,6 +117,27 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
       tb[["cube"]]         <- designSpec[["cube"]]
       tb[["axial"]]        <- designSpec[["axial"]]
       tb[["alpha"]]        <- designSpec[["alpha"]]
+      if (ccdBlocked) {
+        tb[["baseBlocks"]]  <- designSpec[["cubeBlocks"]] + 1
+        tb[["totalBlocks"]] <- (designSpec[["cubeBlocks"]] + 1) * replicates
+        tb$addFootnote(gettext("The axial points and their centre points form a block of their own, after the cube block(s). With a random run order, the runs are randomised within each block."))
+        # orthogonal blocking: every block has the same share of the sum of squares of each factor as of the runs
+        orthogonalAlpha <- .doeRsmComputeAlphaOrthogonal(designSpec[["k"]], designSpec[["designType"]],
+                                                         designSpec[["cube"]] * designSpec[["cubeBlocks"]], designSpec[["axial"]])
+        alphaDifference <- abs(designSpec[["alpha"]] - orthogonalAlpha)
+        if (alphaDifference < 1e-6) {
+          tb$addFootnote(gettext("The blocks are orthogonal: the block effects do not change the estimates of the coefficients of the second-order model."))
+        } else if (alphaDifference < 0.01) {
+          tb$addFootnote(gettextf("The blocks are nearly orthogonal: exact orthogonal blocking needs \u03B1 = %1$s (here \u03B1 = %2$s), so the block effects change the estimates of the quadratic coefficients only slightly.",
+                                  round(orthogonalAlpha, 4), round(designSpec[["alpha"]], 4)))
+        } else {
+          tb$addFootnote(gettextf("The blocks are not orthogonal to the second-order model: with these centre points, orthogonal blocking needs \u03B1 = %1$s (here \u03B1 = %2$s), so the block effects are partly confounded with the quadratic effects.",
+                                  round(orthogonalAlpha, 3), round(designSpec[["alpha"]], 3)))
+        }
+      }
+      if (designSpec[["designType"]] == 1)
+        tb$addFootnote(gettextf("The cube is a half fraction of resolution %1$s: the levels of the last continuous factor are the product of the levels of the other %2$s continuous factors.",
+                                as.character(utils::as.roman(designSpec[["k"]])), designSpec[["k"]] - 1))
     } else {
       tb[["centerpoints"]] <- designSpec[["centerpoints"]]
       tb[["baseBlocks"]]  <- designSpec[["blocks"]]
@@ -114,19 +146,30 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
     }
   }
 
-  tb$dependOn(options = c(
-    "numberOfContinuous", "continuousVariables", "numberOfCategorical", "selectedRow", "replicates", "selectedDesign2",
-    "alphaType", "customAlphaValue", "centerPointType", "customCubeBlock", "customAxialBlock",
-    "designType", "displayDesign", "categoricalNoLevels", "categoricalVariables"
-  ))
 
   if (length(designSpec) != 0L && !options[["displayDesign"]])
     tb$addFootnote(gettext("Click 'Display design' to show the design."))
 
-  jaspResults[["doeRsmDesignSummaryTable"]] <- tb
-
   return()
 
+}
+
+# A design the settings ask for that cannot be generated, or NULL
+.doeRsmDesignError <- function(options) {
+  k <- options[["numberOfContinuous"]]
+  if (options[["designType"]] == "boxBehnkenDesign" && !k %in% 3:7) # the form allows 3 to 7, R syntax can ask for more
+    return(gettextf("Box-Behnken designs are available for 3 to 7 continuous factors, not for %s.", k))
+  if (options[["designType"]] == "centralCompositeDesign" && options[["separateAxialBlock"]] && options[["cubeBlocks"]] != "1") {
+    designSpec <- .doeGetSelectedDesign(options)
+    if (length(designSpec) != 0L && is.null(.doeRsmCubeBlockGenerators(k, designSpec[["designType"]], designSpec[["cubeBlocks"]]))) {
+      maxBlocks <- .doeRsmMaxCubeBlocks(k, designSpec[["designType"]])
+      return(gettextf(ngettext(maxBlocks,
+                               "The cube of this design cannot be split into %1$s blocks without confounding main effects or 2-factor interactions with the blocks; at most %2$s cube block is possible here.",
+                               "The cube of this design cannot be split into %1$s blocks without confounding main effects or 2-factor interactions with the blocks; at most %2$s cube blocks are possible here."),
+                      designSpec[["cubeBlocks"]], maxBlocks))
+    }
+  }
+  return(NULL)
 }
 
 .doeRsmContinuous2df <- function(tableView) {
@@ -175,7 +218,7 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
                           "selectedRow", "replicates", "selectedDesign2",
                           "alphaType", "customAlphaValue",
                           "centerPointType", "customCubeBlock", "customAxialBlock", "codedOutput",
-                          "runOrder", "setSeed", "seed", "designType"))
+                          "runOrder", "setSeed", "seed", "designType", "separateAxialBlock", "cubeBlocks"))
 
   jaspResults[["designTable"]] <- tb
 
@@ -196,7 +239,10 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
       centerPointsAxial    = designSpec[["axial"]],
       alpha                = designSpec[["alpha"]],
       replicates           = designSpec[["replicates"]],
-      randomize            = FALSE
+      randomize            = FALSE,
+      designType           = designSpec[["designType"]],
+      separateAxialBlock   = options[["separateAxialBlock"]],
+      cubeBlocks           = designSpec[["cubeBlocks"]]
     )
   } else {
     .doeRsmGenerateBoxBehnkenDesign(
@@ -243,23 +289,82 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
   return(design)
 }
 
+# The cube is the full 2^k factorial (designType 0) or its half fraction with I = x1 x2 ... xk (designType 1, resolution k), with
+# centerPointsCube centre points in every cube block. Without a separate axial block, all runs are in one block (as in earlier
+# versions). With it, the axial points and their centerPointsAxial centre points form a block of their own, and the cube can be
+# split into cubeBlocks blocks that are confounded with interactions of at least three factors, so that every block is a
+# first-order orthogonal design (Myers, Montgomery & Anderson-Cook, 2016, section 8.4.9).
 .doeRsmGenerateCentralCompositeDesign <- function(noContinuous, centerPointsCube, centerPointsAxial = 0, alpha = "rotatable",
-                                                  replicates = 1, randomize = FALSE) {
+                                                  replicates = 1, randomize = FALSE, designType = 0, separateAxialBlock = FALSE,
+                                                  cubeBlocks = 1) {
 
-  design <- rsm::ccd(
-    basis      = noContinuous,
-    n0         = c(centerPointsCube, centerPointsAxial),
-    alpha      = alpha,
-    #oneblock   = TRUE,
-    bbreps     = replicates,
-    randomize  = randomize,
-    oneblock = TRUE#,
-    # silences lintr check about missing arguments but sadly doesn't work
-    # generators = rlang::missing_arg(),
-    # coding     = rlang::missing_arg()
+  args <- list(
+    basis     = noContinuous - designType,
+    n0        = c(centerPointsCube, centerPointsAxial),
+    alpha     = alpha,
+    bbreps    = replicates,
+    randomize = randomize,
+    oneblock  = !separateAxialBlock
   )
+  if (designType == 1)
+    args[["generators"]] <- stats::as.formula(paste0("x", noContinuous, " ~ ", paste0("x", seq_len(noContinuous - 1), collapse = "*")))
+  if (separateAxialBlock && cubeBlocks > 1) {
+    generators <- .doeRsmCubeBlockGenerators(noContinuous, designType, cubeBlocks)
+    args[["blocks"]] <- stats::as.formula(paste0("Block ~ c(", paste(generators, collapse = ", "), ")"))
+  }
+
+  design <- do.call(rsm::ccd, args)
+
+  if (separateAxialBlock) { # as in the Box-Behnken designs, the block is the last column
+    design <- as.data.frame(design)
+    blockIndex <- which(colnames(design) == "Block")
+    design <- cbind(design[, -blockIndex], "Block" = factor(design[["Block"]]))
+    rownames(design) <- NULL
+  }
 
   return(design)
+}
+
+# The effects of the cube of a central composite design that are confounded with the cube blocks: generators (products of the
+# base factors x1, ..., x(k - designType), e.g. "x1*x2*x3") such that no effect of the block contrasts, nor its alias through the
+# half fraction, is a main effect or a 2-factor interaction. Interactions of the highest order are tried first. Returns NULL when
+# the cube cannot be split into that many blocks in this way.
+.doeRsmCubeBlockGenerators <- function(k, designType, nBlocks) {
+  nGenerators <- log2(nBlocks)
+  if (nGenerators == 0)
+    return(character(0))
+  nBase <- k - designType
+  fullWord <- if (designType == 1) sum(2^(seq_len(k) - 1)) else 0
+  popcount <- function(x) sum(as.integer(intToBits(x)))
+  clear <- function(word) popcount(word) >= 3 && (designType == 0 || popcount(bitwXor(word, fullWord)) >= 3)
+  candidates <- seq_len(2^nBase - 1)
+  candidates <- candidates[vapply(candidates, clear, logical(1))]
+  candidates <- candidates[order(-vapply(candidates, popcount, numeric(1)), candidates)]
+
+  search <- function(chosen, span, from) {
+    if (length(chosen) == nGenerators)
+      return(chosen)
+    for (i in seq_len(length(candidates) - from + 1L) + from - 1L) {
+      newWords <- bitwXor(span, candidates[i])
+      if (all(vapply(newWords, clear, logical(1)))) {
+        found <- search(c(chosen, candidates[i]), c(span, newWords), i + 1L)
+        if (!is.null(found))
+          return(found)
+      }
+    }
+    return(NULL)
+  }
+  generators <- search(integer(0), 0L, 1L)
+  if (is.null(generators))
+    return(NULL)
+  return(vapply(generators, function(word) paste0("x", which(intToBits(word)[seq_len(nBase)] == 1), collapse = "*"), character(1)))
+}
+
+.doeRsmMaxCubeBlocks <- function(k, designType) {
+  nBlocks <- 1
+  while (!is.null(.doeRsmCubeBlockGenerators(k, designType, 2 * nBlocks)))
+    nBlocks <- 2 * nBlocks
+  return(nBlocks)
 }
 
 .doeRsmGenerateBoxBehnkenDesign <- function(noContinuous, centerPoints, replicates = 1, randomize = FALSE) {
@@ -341,15 +446,18 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
     return(list())
 
   k <- options[["numberOfContinuous"]]
-  print(sprintf("designType = %s", options[["designType"]]))
   designSpec <- .doeRsmDefaultDesigns(k, row, options[["designType"]])
+  if (is.null(designSpec)) # the selected row does not exist for this number of factors
+    return(list())
 
   if (options[["designType"]] == "centralCompositeDesign") {
     if (options[["centerPointType"]] == "custom") {
       designSpec[["cube"]]  <- options[["customCubeBlock"]]
       designSpec[["axial"]] <- options[["customAxialBlock"]]
     }
-    designSpec[["runs"]] <- .doeRsmComputeRuns(designSpec[["k"]], designSpec[["designType"]], designSpec[["cube"]], designSpec[["axial"]])
+    # without a separate axial block there is one block (the cube block setting is not used)
+    designSpec[["cubeBlocks"]] <- if (options[["separateAxialBlock"]]) as.numeric(options[["cubeBlocks"]]) else 1
+    designSpec[["runs"]] <- .doeRsmComputeRuns(designSpec[["k"]], designSpec[["designType"]], designSpec[["cube"]] * designSpec[["cubeBlocks"]], designSpec[["axial"]])
 
     # rsm provides a fourth option, spherical, which could be added (though SKF did not ask for it)
     # TODO: need to figure out when a design is rotatable!
@@ -357,7 +465,7 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
                                     # conventional default, but we need to compute alpha to obtain full precision
                                     "default"      = .doeRsmComputeAlpha(k                  = designSpec[["k"]],
                                                                          designtype         = designSpec[["designType"]],
-                                                                         centerPointsInCube = designSpec[["cube"]],
+                                                                         centerPointsInCube = designSpec[["cube"]] * designSpec[["cubeBlocks"]],
                                                                          centerPointsInStar = designSpec[["axial"]],
                                                                          alphaType          = if (designSpec[["rotatable"]] == 1L) "rotatable" else "orthogonal"),
                                     "faceCentered" = 1, # yes this is correct, see ?rsm::ccd + search for "faces"
@@ -457,6 +565,23 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
                                  "designType" = c(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
                                  "rotatable" = c(1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
     )
+    # From 5 factors on, a third row has a half-fraction cube: the 2^(k - 1) design with I = x1 x2 ... xk (resolution k), F = 2^(k - 1)
+    # cube points. Its centre points (F0 in the cube, a0 in the axial part, both at least 1) follow from this rule:
+    # - 5 to 8 factors: alpha is rotatable, F^(1/4), and (F0, a0) is the pair with the smallest F0 + a0 (then the smallest
+    #   difference) for which the orthogonal blocking alpha, sqrt(F (2k + a0) / (2 (F + F0))), is within 0.01 of F^(1/4), so the
+    #   design is rotatable and (nearly) orthogonally blocked in a cube and an axial block;
+    # - 9 and 10 factors: that pair would need at least 14 (9 factors) or 26 (10 factors) centre points in the axial block, so
+    #   instead the centre points are those of the blocked full-cube row (row 2) of the same number of factors, and alpha is the
+    #   orthogonal blocking value (rotatable = 0): neither rotatable nor face-centred, but orthogonally blocked.
+    # tests/testthat/test-doeRsm-defaultDesigns.R derives these rows again from the rule.
+    halfFractions <- data.frame("k" = 5:10,
+                                "cube" = c(6, 5, 4, 2, 8, 8),
+                                "axial" = c(1, 1, 3, 7, 6, 4),
+                                "designType" = 1,
+                                "rotatable" = c(1, 1, 1, 1, 0, 0)
+    )
+    defaultDesigns <- rbind(defaultDesigns, halfFractions)
+    defaultDesigns <- defaultDesigns[order(defaultDesigns[["k"]]), ] # stable: the half fraction is the last row of each k
   } else {# boxBehnkenDesign
 
     defaultDesigns <- structure(
@@ -468,10 +593,8 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
     return(NULL)
 
   idx <- which(defaultDesigns[, "k"] == k)
-  if (row > length(idx)) {
-    warning("rowindex outside of possible values!", domain = NA)
+  if (row > length(idx))
     return(NULL)
-  }
 
   return(defaultDesigns[idx[row], ])
 
