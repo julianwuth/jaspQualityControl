@@ -1,0 +1,145 @@
+{
+  "casesAcrossColumns": true,
+  "citation": [
+    "Fedorov, V. V. (1972). Theory of Optimal Experiments. New York: Academic Press.",
+    "Myers, R. H., Montgomery, D. C., & Anderson-Cook, C. M. (2016). Response Surface Methodology: Process and Product Optimization Using Designed Experiments (4th ed.). Hoboken, NJ: Wiley.",
+    "Wheeler, R. E. (2004). optFederov. AlgDesign. The R project for statistical computing."
+  ],
+  "data": [
+    {
+      "aEfficiency": 24.081237911025145,
+      "averageVariance": 9.926581325301203,
+      "candidatesAll": 18,
+      "candidatesFeasible": 16,
+      "catFactors": 1,
+      "contFactors": 2,
+      "criterion": "I-optimal",
+      "dEfficiency": 47.303982295409966,
+      "distinctRuns": 12,
+      "gEfficiency": 44.42462087421944,
+      "maximumVariance": 20.259036144578314,
+      "model": "Full quadratic",
+      "parameters": 9,
+      "runs": 12,
+      "title": "Value"
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "1 constraint removed 2 of the 18 candidate points."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "D- and A-efficiency compare the design with a hypothetical orthogonal design, with continuous factors coded from -1 to 1 and orthonormal contrasts for discrete factors. G-efficiency compares the maximum scaled prediction variance with its lower bound, the number of model parameters. The scaled prediction variance (number of runs times the variance of the predicted mean, divided by the error variance) is evaluated at the candidate points. Use these values to compare designs for the same model and candidate set."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Model terms: intercept, A, B, C, A², B², A×B, A×C, B×C."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "The best of 10 random starts of Fedorov's exchange algorithm, with seed 2024."
+    }
+  ],
+  "name": "doeOptimalDesignSummaryTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "title",
+        "title": "Variable",
+        "type": "string"
+      },
+      {
+        "name": "criterion",
+        "title": "Optimality criterion",
+        "type": "string"
+      },
+      {
+        "name": "model",
+        "title": "Model",
+        "type": "string"
+      },
+      {
+        "name": "contFactors",
+        "title": "Continuous factors",
+        "type": "integer"
+      },
+      {
+        "name": "catFactors",
+        "title": "Discrete factors",
+        "type": "integer"
+      },
+      {
+        "name": "parameters",
+        "title": "Model parameters",
+        "type": "integer"
+      },
+      {
+        "name": "runs",
+        "title": "Runs",
+        "type": "integer"
+      },
+      {
+        "name": "distinctRuns",
+        "title": "Distinct design points",
+        "type": "integer"
+      },
+      {
+        "name": "candidatesAll",
+        "title": "Candidate points",
+        "type": "integer"
+      },
+      {
+        "name": "candidatesFeasible",
+        "title": "Candidate points within the constraints",
+        "type": "integer"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "dEfficiency",
+        "title": "D-efficiency (%)",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "aEfficiency",
+        "title": "A-efficiency (%)",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "gEfficiency",
+        "title": "G-efficiency (%)",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "averageVariance",
+        "title": "Average scaled prediction variance",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "maximumVariance",
+        "title": "Maximum scaled prediction variance",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Design Summary"
+}

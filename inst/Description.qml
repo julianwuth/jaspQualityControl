@@ -116,8 +116,20 @@ Description
 	}
 	Analysis
 	{
+		title:			qsTr("Create Screening Worksheet")
+		func:			"doeScreeningDesign"
+		requiresData:	false
+	}
+	Analysis
+	{
 		title:			qsTr("Create Response Surface Worksheet")
 		func:			"doeResponseSurfaceMethodology"
+		requiresData:	false
+	}
+	Analysis
+	{
+		title:			qsTr("Create Optimal Worksheet")
+		func:			"doeOptimalDesign"
 		requiresData:	false
 	}
 	Analysis
@@ -125,11 +137,5 @@ Description
 		title:			qsTr("Analyse Design")
 		func:			"doeAnalysis"
 		requiresData:	true
-	}
-	Analysis
-	{
-		title:			qsTr("Create Screening Worksheet")
-		func:			"doeScreeningDesign"
-		requiresData:	false
 	}
 }
