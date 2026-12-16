@@ -410,7 +410,8 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
 
 }
 
-.doeRsmExportDesign <- function(options, design, factorNames = NULL, factorIndices = NULL) {
+# responseNames: the empty response columns added after the design columns, ready to be filled in
+.doeRsmExportDesign <- function(options, design, factorNames = NULL, factorIndices = NULL, responseNames = "Response") {
 
   outpath <- options[["exportDesignFile"]]
   if (identical(outpath, "") || !options[["actualExporter"]])
@@ -424,10 +425,12 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
 
   out_design <- as.data.frame(design)
   colnames(out_design)[1:2] <- c("RunOrder", "StandardOrder")
+  responses <- as.data.frame(matrix("", nrow = nrow(out_design), ncol = length(responseNames), dimnames = list(NULL, responseNames)),
+                             stringsAsFactors = FALSE)
   if (is.null(factorNames)) {
-    out_design[["Response"]] <- ""
+    out_design[responseNames] <- responses
   } else {
-    out_design <- cbind(out_design, Response = rep("", nrow(out_design)))
+    out_design <- cbind(out_design, responses)
     otherIndices <- setdiff(seq_len(ncol(out_design)), factorIndices)
     priorityNames <- make.unique(c(jaspBase::decodeColNames(factorNames), names(out_design)[otherIndices]))
     names(out_design)[c(factorIndices, otherIndices)] <- priorityNames

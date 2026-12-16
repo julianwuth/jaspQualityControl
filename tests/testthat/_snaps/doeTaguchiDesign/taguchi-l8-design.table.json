@@ -1,0 +1,141 @@
+{
+  "casesAcrossColumns": false,
+  "data": [
+    {
+      "Y1": "",
+      "Y2": "",
+      "factor1": "150",
+      "factor2": "low",
+      "factor3": "A1",
+      "ro": 7,
+      "sro": 1
+    },
+    {
+      "Y1": "",
+      "Y2": "",
+      "factor1": "150",
+      "factor2": "low",
+      "factor3": "A2",
+      "ro": 8,
+      "sro": 2
+    },
+    {
+      "Y1": "",
+      "Y2": "",
+      "factor1": "150",
+      "factor2": "high",
+      "factor3": "A1",
+      "ro": 3,
+      "sro": 3
+    },
+    {
+      "Y1": "",
+      "Y2": "",
+      "factor1": "150",
+      "factor2": "high",
+      "factor3": "A2",
+      "ro": 6,
+      "sro": 4
+    },
+    {
+      "Y1": "",
+      "Y2": "",
+      "factor1": "170",
+      "factor2": "low",
+      "factor3": "A1",
+      "ro": 2,
+      "sro": 5
+    },
+    {
+      "Y1": "",
+      "Y2": "",
+      "factor1": "170",
+      "factor2": "low",
+      "factor3": "A2",
+      "ro": 4,
+      "sro": 6
+    },
+    {
+      "Y1": "",
+      "Y2": "",
+      "factor1": "170",
+      "factor2": "high",
+      "factor3": "A1",
+      "ro": 5,
+      "sro": 7
+    },
+    {
+      "Y1": "",
+      "Y2": "",
+      "factor1": "170",
+      "factor2": "high",
+      "factor3": "A2",
+      "ro": 1,
+      "sro": 8
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Enter the measurements of each run in the response columns."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Run order randomized with seed 123."
+    }
+  ],
+  "name": "designTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "ro",
+        "title": "Run order",
+        "type": "integer"
+      },
+      {
+        "name": "sro",
+        "title": "Standard order",
+        "type": "integer"
+      },
+      {
+        "name": "factor1",
+        "overTitle": "Control factors",
+        "title": "Temperature",
+        "type": "string"
+      },
+      {
+        "name": "factor2",
+        "overTitle": "Control factors",
+        "title": "Pressure",
+        "type": "string"
+      },
+      {
+        "name": "factor3",
+        "overTitle": "Control factors",
+        "title": "Material",
+        "type": "string"
+      },
+      {
+        "name": "Y1",
+        "overTitle": "Replicates",
+        "title": "Y1",
+        "type": "string"
+      },
+      {
+        "name": "Y2",
+        "overTitle": "Replicates",
+        "title": "Y2",
+        "type": "string"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Taguchi Design (L8)"
+}

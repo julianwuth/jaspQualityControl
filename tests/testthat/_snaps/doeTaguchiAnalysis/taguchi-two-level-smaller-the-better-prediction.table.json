@@ -1,0 +1,53 @@
+{
+  "casesAcrossColumns": false,
+  "citation": [
+    "Phadke, M. S. (1989). Quality Engineering Using Robust Design. Prentice Hall.",
+    "Taguchi, G. (1987). System of Experimental Design: Engineering Methods to Optimize Quality and Minimize Cost. Unipub Kraus International Publications."
+  ],
+  "data": [
+    {
+      "label": "Overall average",
+      "mean": 7.375,
+      "sn": -16.03795439826853
+    },
+    {
+      "label": "Predicted at the optimal levels",
+      "mean": 2.5,
+      "sn": -8.129133566428555
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Prediction with the additive model: overall average + sum over the factors of (mean at the optimal level − overall average). The mean is predicted at the levels that maximize the signal-to-noise ratio. Confirm the prediction with confirmation runs."
+    }
+  ],
+  "name": "predictionTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "label",
+        "title": "",
+        "type": "string"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "sn",
+        "title": "S/N ratio",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "mean",
+        "title": "Mean",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Prediction at the Optimal Levels"
+}

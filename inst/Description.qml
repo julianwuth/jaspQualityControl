@@ -134,8 +134,20 @@ Description
 	}
 	Analysis
 	{
+		title:			qsTr("Create Taguchi Worksheet")
+		func:			"doeTaguchiDesign"
+		requiresData:	false
+	}
+	Analysis
+	{
 		title:			qsTr("Analyse Design")
 		func:			"doeAnalysis"
+		requiresData:	true
+	}
+	Analysis
+	{
+		title:			qsTr("Analyse Taguchi Design")
+		func:			"doeTaguchiAnalysis"
 		requiresData:	true
 	}
 }

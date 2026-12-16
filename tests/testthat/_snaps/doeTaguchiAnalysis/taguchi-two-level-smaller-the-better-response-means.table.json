@@ -1,0 +1,75 @@
+{
+  "casesAcrossColumns": true,
+  "citation": [
+    "Phadke, M. S. (1989). Quality Engineering Using Robust Design. Prentice Hall.",
+    "Taguchi, G. (1987). System of Experimental Design: Engineering Methods to Optimize Quality and Minimize Cost. Unipub Kraus International Publications."
+  ],
+  "data": [
+    {
+      "delta": 0.25,
+      "factor": "A",
+      "level1": 7.25,
+      "level2": 7.5,
+      "rank": 3
+    },
+    {
+      "delta": 7.25,
+      "factor": "B",
+      "level1": 3.75,
+      "level2": 11,
+      "rank": 1
+    },
+    {
+      "delta": 2.25,
+      "factor": "C",
+      "level1": 8.5,
+      "level2": 6.25,
+      "rank": 2
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Mean response of the runs at each level. Delta is the largest minus the smallest level mean; rank 1 is the factor with the largest delta."
+    }
+  ],
+  "name": "responseTableMeans",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "factor",
+        "title": "Level",
+        "type": "string"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "level1",
+        "title": "-1",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "level2",
+        "title": "1",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "delta",
+        "title": "Delta",
+        "type": "number"
+      },
+      {
+        "name": "rank",
+        "title": "Rank",
+        "type": "integer"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Response Table for Means"
+}

@@ -1,0 +1,76 @@
+{
+  "casesAcrossColumns": true,
+  "citation": [
+    "Phadke, M. S. (1989). Quality Engineering Using Robust Design. Prentice Hall.",
+    "Taguchi, G. (1987). System of Experimental Design: Engineering Methods to Optimize Quality and Minimize Cost. Unipub Kraus International Publications."
+  ],
+  "data": [
+    {
+      "array": "L8",
+      "columns": 7,
+      "factors": 3,
+      "levels": "2",
+      "outer": 2,
+      "runs": 8,
+      "title": "Value",
+      "total": 16
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Columns of the array used: Temperature = 1, Pressure = 2, Material = 4."
+    }
+  ],
+  "name": "designSummaryTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "title",
+        "title": "Variable",
+        "type": "string"
+      },
+      {
+        "name": "array",
+        "title": "Orthogonal array",
+        "type": "string"
+      },
+      {
+        "name": "runs",
+        "title": "Runs",
+        "type": "integer"
+      },
+      {
+        "name": "factors",
+        "title": "Control factors",
+        "type": "integer"
+      },
+      {
+        "name": "columns",
+        "title": "Columns in array",
+        "type": "integer"
+      },
+      {
+        "name": "levels",
+        "title": "Levels per factor",
+        "type": "string"
+      },
+      {
+        "name": "outer",
+        "title": "Replicates",
+        "type": "integer"
+      },
+      {
+        "name": "total",
+        "title": "Total measurements",
+        "type": "integer"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Design Summary"
+}

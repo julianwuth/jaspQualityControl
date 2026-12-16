@@ -1,0 +1,76 @@
+{
+  "casesAcrossColumns": false,
+  "data": [
+    {
+      "noise1": "low",
+      "noise2": "low",
+      "response": "Y1"
+    },
+    {
+      "noise1": "low",
+      "noise2": "mid",
+      "response": "Y2"
+    },
+    {
+      "noise1": "low",
+      "noise2": "high",
+      "response": "Y3"
+    },
+    {
+      "noise1": "mid",
+      "noise2": "low",
+      "response": "Y4"
+    },
+    {
+      "noise1": "mid",
+      "noise2": "mid",
+      "response": "Y5"
+    },
+    {
+      "noise1": "mid",
+      "noise2": "high",
+      "response": "Y6"
+    },
+    {
+      "noise1": "high",
+      "noise2": "low",
+      "response": "Y7"
+    },
+    {
+      "noise1": "high",
+      "noise2": "mid",
+      "response": "Y8"
+    },
+    {
+      "noise1": "high",
+      "noise2": "high",
+      "response": "Y9"
+    }
+  ],
+  "footnotes": [],
+  "name": "outerArrayTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "response",
+        "title": "Response column",
+        "type": "string"
+      },
+      {
+        "name": "noise1",
+        "overTitle": "Noise factors",
+        "title": "N1",
+        "type": "string"
+      },
+      {
+        "name": "noise2",
+        "overTitle": "Noise factors",
+        "title": "N2",
+        "type": "string"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Outer Array (Noise Conditions)"
+}
