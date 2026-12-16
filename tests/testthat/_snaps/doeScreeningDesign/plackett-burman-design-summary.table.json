@@ -1,0 +1,109 @@
+{
+  "casesAcrossColumns": true,
+  "citation": [
+    "Plackett, R. L., & Burman, J. P. (1946). The design of optimum multifactorial experiments. Biometrika, 33(4), 305-325."
+  ],
+  "data": [
+    {
+      "baseRuns": 12,
+      "catFactors": 0,
+      "centerpoints": 1,
+      "contFactors": 5,
+      "corInteraction": 0.33333333333333337,
+      "corMain": 0,
+      "design": "Plackett-Burman",
+      "projectivity": "3",
+      "replications": 1,
+      "title": "Value",
+      "totalRuns": 13
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Projectivity 3: every set of 3 factors contains all level combinations of a full factorial, so if no more than 3 factors are active, their main effects and interactions can all be estimated."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "The main effects are partially aliased with two-factor interactions: an active interaction biases the main effects that are correlated with it, but no main effect is completely aliased with an interaction. Analyse the design with main effects only."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "|r|: absolute correlation between the model columns of the base design in coded units."
+    }
+  ],
+  "name": "doeScreeningSummaryTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "title",
+        "title": "Variable",
+        "type": "string"
+      },
+      {
+        "name": "design",
+        "title": "Design",
+        "type": "string"
+      },
+      {
+        "name": "contFactors",
+        "title": "Continuous factors",
+        "type": "integer"
+      },
+      {
+        "name": "catFactors",
+        "title": "Categorical factors",
+        "type": "integer"
+      },
+      {
+        "name": "baseRuns",
+        "title": "Base runs",
+        "type": "integer"
+      },
+      {
+        "name": "centerpoints",
+        "title": "Added centre points",
+        "type": "integer"
+      },
+      {
+        "name": "replications",
+        "title": "Replications",
+        "type": "integer"
+      },
+      {
+        "name": "totalRuns",
+        "title": "Total runs",
+        "type": "integer"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "corMain",
+        "title": "Max. |r| between main effects",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "corInteraction",
+        "title": "Max. |r| main effect vs. two-factor interaction",
+        "type": "number"
+      },
+      {
+        "name": "projectivity",
+        "title": "Projectivity",
+        "type": "string"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Design Summary"
+}

@@ -1,0 +1,218 @@
+{
+  "casesAcrossColumns": false,
+  "data": [
+    {
+      "X1": 0,
+      "X2": 1,
+      "X3": -1,
+      "X4": -1,
+      "X5": -1,
+      "X6": -1,
+      "ro": 9,
+      "sro": 1
+    },
+    {
+      "X1": -0.0,
+      "X2": -1,
+      "X3": 1,
+      "X4": 1,
+      "X5": 1,
+      "X6": 1,
+      "ro": 4,
+      "sro": 2
+    },
+    {
+      "X1": 1,
+      "X2": 0,
+      "X3": -1,
+      "X4": 1,
+      "X5": 1,
+      "X6": -1,
+      "ro": 7,
+      "sro": 3
+    },
+    {
+      "X1": -1,
+      "X2": -0.0,
+      "X3": 1,
+      "X4": -1,
+      "X5": -1,
+      "X6": 1,
+      "ro": 1,
+      "sro": 4
+    },
+    {
+      "X1": -1,
+      "X2": -1,
+      "X3": 0,
+      "X4": 1,
+      "X5": -1,
+      "X6": -1,
+      "ro": 2,
+      "sro": 5
+    },
+    {
+      "X1": 1,
+      "X2": 1,
+      "X3": -0.0,
+      "X4": -1,
+      "X5": 1,
+      "X6": 1,
+      "ro": 13,
+      "sro": 6
+    },
+    {
+      "X1": -1,
+      "X2": 1,
+      "X3": 1,
+      "X4": 0,
+      "X5": 1,
+      "X6": -1,
+      "ro": 11,
+      "sro": 7
+    },
+    {
+      "X1": 1,
+      "X2": -1,
+      "X3": -1,
+      "X4": -0.0,
+      "X5": -1,
+      "X6": 1,
+      "ro": 3,
+      "sro": 8
+    },
+    {
+      "X1": 1,
+      "X2": -1,
+      "X3": 1,
+      "X4": -1,
+      "X5": 0,
+      "X6": -1,
+      "ro": 8,
+      "sro": 9
+    },
+    {
+      "X1": -1,
+      "X2": 1,
+      "X3": -1,
+      "X4": 1,
+      "X5": -0.0,
+      "X6": 1,
+      "ro": 12,
+      "sro": 10
+    },
+    {
+      "X1": 1,
+      "X2": 1,
+      "X3": 1,
+      "X4": 1,
+      "X5": -1,
+      "X6": 0,
+      "ro": 5,
+      "sro": 11
+    },
+    {
+      "X1": -1,
+      "X2": -1,
+      "X3": -1,
+      "X4": -1,
+      "X5": 1,
+      "X6": -0.0,
+      "ro": 6,
+      "sro": 12
+    },
+    {
+      "X1": 0,
+      "X2": 0,
+      "X3": 0,
+      "X4": 0,
+      "X5": 0,
+      "X6": 0,
+      "ro": 15,
+      "sro": 13
+    },
+    {
+      "X1": 0,
+      "X2": 0,
+      "X3": 0,
+      "X4": 0,
+      "X5": 0,
+      "X6": 0,
+      "ro": 10,
+      "sro": 14
+    },
+    {
+      "X1": 0,
+      "X2": 0,
+      "X3": 0,
+      "X4": 0,
+      "X5": 0,
+      "X6": 0,
+      "ro": 14,
+      "sro": 15
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Run order randomized with seed 1."
+    }
+  ],
+  "name": "doeScreeningDesignTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "ro",
+        "title": "Run Order",
+        "type": "integer"
+      },
+      {
+        "name": "sro",
+        "title": "Standard Order",
+        "type": "integer"
+      },
+      {
+        "name": "X1",
+        "overTitle": "Continuous factors",
+        "title": "X1",
+        "type": "integer"
+      },
+      {
+        "name": "X2",
+        "overTitle": "Continuous factors",
+        "title": "X2",
+        "type": "integer"
+      },
+      {
+        "name": "X3",
+        "overTitle": "Continuous factors",
+        "title": "X3",
+        "type": "integer"
+      },
+      {
+        "name": "X4",
+        "overTitle": "Continuous factors",
+        "title": "X4",
+        "type": "integer"
+      },
+      {
+        "name": "X5",
+        "overTitle": "Continuous factors",
+        "title": "X5",
+        "type": "integer"
+      },
+      {
+        "name": "X6",
+        "overTitle": "Continuous factors",
+        "title": "X6",
+        "type": "integer"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Definitive Screening Design"
+}

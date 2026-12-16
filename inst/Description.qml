@@ -126,4 +126,10 @@ Description
 		func:			"doeAnalysis"
 		requiresData:	true
 	}
+	Analysis
+	{
+		title:			qsTr("Create Screening Worksheet")
+		func:			"doeScreeningDesign"
+		requiresData:	false
+	}
 }

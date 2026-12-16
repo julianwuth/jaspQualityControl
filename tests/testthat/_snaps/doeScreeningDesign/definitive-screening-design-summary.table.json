@@ -1,0 +1,103 @@
+{
+  "casesAcrossColumns": true,
+  "citation": [
+    "Jones, B., & Nachtsheim, C. J. (2011). A class of three-level designs for definitive screening in the presence of second-order effects. Journal of Quality Technology, 43(1), 1-15."
+  ],
+  "data": [
+    {
+      "baseRuns": 13,
+      "catFactors": 0,
+      "centerpoints": 2,
+      "contFactors": 6,
+      "corInteraction": 0,
+      "corMain": 0,
+      "corSquared": 0,
+      "design": "Definitive screening",
+      "replications": 1,
+      "title": "Value",
+      "totalRuns": 15
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Main effects are uncorrelated with all two-factor interactions and squared terms, so curvature and interactions do not bias them."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "|r|: absolute correlation between the model columns of the base design in coded units."
+    }
+  ],
+  "name": "doeScreeningSummaryTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "title",
+        "title": "Variable",
+        "type": "string"
+      },
+      {
+        "name": "design",
+        "title": "Design",
+        "type": "string"
+      },
+      {
+        "name": "contFactors",
+        "title": "Continuous factors",
+        "type": "integer"
+      },
+      {
+        "name": "catFactors",
+        "title": "Categorical factors",
+        "type": "integer"
+      },
+      {
+        "name": "baseRuns",
+        "title": "Base runs",
+        "type": "integer"
+      },
+      {
+        "name": "centerpoints",
+        "title": "Added centre points",
+        "type": "integer"
+      },
+      {
+        "name": "replications",
+        "title": "Replications",
+        "type": "integer"
+      },
+      {
+        "name": "totalRuns",
+        "title": "Total runs",
+        "type": "integer"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "corMain",
+        "title": "Max. |r| between main effects",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "corInteraction",
+        "title": "Max. |r| main effect vs. two-factor interaction",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "corSquared",
+        "title": "Max. |r| main effect vs. squared term",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Design Summary"
+}

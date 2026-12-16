@@ -1,0 +1,184 @@
+{
+  "casesAcrossColumns": false,
+  "data": [
+    {
+      "X1": 30,
+      "X2": 30,
+      "X3": 10,
+      "X4": 30,
+      "X5": 30,
+      "ro": 9,
+      "sro": 1
+    },
+    {
+      "X1": 10,
+      "X2": 30,
+      "X3": 30,
+      "X4": 10,
+      "X5": 30,
+      "ro": 4,
+      "sro": 2
+    },
+    {
+      "X1": 30,
+      "X2": 10,
+      "X3": 30,
+      "X4": 30,
+      "X5": 10,
+      "ro": 7,
+      "sro": 3
+    },
+    {
+      "X1": 10,
+      "X2": 30,
+      "X3": 10,
+      "X4": 30,
+      "X5": 30,
+      "ro": 1,
+      "sro": 4
+    },
+    {
+      "X1": 10,
+      "X2": 10,
+      "X3": 30,
+      "X4": 10,
+      "X5": 30,
+      "ro": 2,
+      "sro": 5
+    },
+    {
+      "X1": 10,
+      "X2": 10,
+      "X3": 10,
+      "X4": 30,
+      "X5": 10,
+      "ro": 5,
+      "sro": 6
+    },
+    {
+      "X1": 30,
+      "X2": 10,
+      "X3": 10,
+      "X4": 10,
+      "X5": 30,
+      "ro": 11,
+      "sro": 7
+    },
+    {
+      "X1": 30,
+      "X2": 30,
+      "X3": 10,
+      "X4": 10,
+      "X5": 10,
+      "ro": 3,
+      "sro": 8
+    },
+    {
+      "X1": 30,
+      "X2": 30,
+      "X3": 30,
+      "X4": 10,
+      "X5": 10,
+      "ro": 13,
+      "sro": 9
+    },
+    {
+      "X1": 10,
+      "X2": 30,
+      "X3": 30,
+      "X4": 30,
+      "X5": 10,
+      "ro": 6,
+      "sro": 10
+    },
+    {
+      "X1": 30,
+      "X2": 10,
+      "X3": 30,
+      "X4": 30,
+      "X5": 30,
+      "ro": 12,
+      "sro": 11
+    },
+    {
+      "X1": 10,
+      "X2": 10,
+      "X3": 10,
+      "X4": 10,
+      "X5": 10,
+      "ro": 10,
+      "sro": 12
+    },
+    {
+      "X1": 20,
+      "X2": 20,
+      "X3": 20,
+      "X4": 20,
+      "X5": 20,
+      "ro": 8,
+      "sro": 13
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Run order randomized with seed 1."
+    }
+  ],
+  "name": "doeScreeningDesignTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "ro",
+        "title": "Run Order",
+        "type": "integer"
+      },
+      {
+        "name": "sro",
+        "title": "Standard Order",
+        "type": "integer"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "X1",
+        "overTitle": "Continuous factors",
+        "title": "X1",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "X2",
+        "overTitle": "Continuous factors",
+        "title": "X2",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "X3",
+        "overTitle": "Continuous factors",
+        "title": "X3",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "X4",
+        "overTitle": "Continuous factors",
+        "title": "X4",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "X5",
+        "overTitle": "Continuous factors",
+        "title": "X5",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Plackett-Burman Design"
+}

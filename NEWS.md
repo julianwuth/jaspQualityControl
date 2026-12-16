@@ -17,6 +17,7 @@
 # jaspQualityControl (development version)
 
 ## Added
+* Create Screening Worksheet: new analysis that creates Plackett-Burman designs (12 to 48 runs) and definitive screening designs (4 to 12 three-level factors, optionally with up to 4 two-level categorical factors), with centre points, replications, randomized run order and export to a .csv file. A design summary reports the largest correlations of the main effects with each other, with two-factor interactions and with squared terms (and the projectivity of Plackett-Burman designs), and a correlation map shows them for all model terms. An optional design selection guide recommends a design family for the number of factors, the expected shape of the response and the environment of the experiment.
 * Process Capability: optional Z.bench (ST) / Z.bench (LT) columns, reporting the sigma level based on the total expected defect probability across both specification limits, alongside the existing Z (ST) / Z (LT) = 3·Cpk / 3·Ppk.
 * Process Capability / control charts: added "Pooled" as a within-subgroup standard deviation estimation method (in addition to R-bar and S-bar).
 * DOE Analysis: optional confidence intervals for the effects and coefficients in the coefficients table ([Issue #4640](https://github.com/jasp-stats/jasp-issues/issues/4640)).
