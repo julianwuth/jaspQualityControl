@@ -156,4 +156,10 @@ Description
 		func:			"doeTaguchiAnalysis"
 		requiresData:	true
 	}
+	Analysis
+	{
+		title:			qsTr("Kriging and Bayesian Optimization")
+		func:			"doeSurrogateOptimization"
+		requiresData:	true
+	}
 }
