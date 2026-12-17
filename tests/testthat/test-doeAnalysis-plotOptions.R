@@ -244,7 +244,7 @@ test_that("Contour plots held outside the range of the runs say that they extrap
 
 test_that("Contour plots of a two-level design held at the mean show that no run lies in the slice", {
   cube   <- expand.grid(x1 = c(-1, 1), x2 = c(-1, 1), x3 = c(-1, 1))
-  cube$y <- c(60, 72, 54, 68, 52, 83, 45, 80)
+  cube$y <- with(cube, 40 + 3 * x1 - 2 * x2 + 1.5 * x3 + 2.5 * x1 * x3) + c(0.4, -0.3, 0.2, -0.5, 0.1, 0.6, -0.2, -0.3)
   options <- sliceOptions()
   options$rsmPredefinedTerms <- "linearAndInteractions"
   set.seed(123)
