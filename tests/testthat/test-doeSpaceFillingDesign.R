@@ -203,6 +203,18 @@ test_that("exported worksheet carries the factor names", {
   expect_true(all(is.na(exported[["Response"]])))
 })
 
+test_that("an export that cannot be written does not stop the analysis", {
+  options <- spaceFillingOptions()
+  # a directory cannot be written as a file: the analysis completes and the summary says that nothing was written
+  options$exportDesignFile <- tempdir()
+  options$actualExporter   <- TRUE
+  results <- runAnalysis("doeSpaceFillingDesign", "debug.csv", options, view = FALSE)
+  expect_identical(results[["status"]], "complete")
+  footnotes <- vapply(results[["results"]][["designSummaryTable"]][["footnotes"]], `[[`, character(1), "text")
+  expect_true(any(grepl("could not be written", footnotes)))
+  expect_false(any(grepl("is exported as", footnotes)))
+})
+
 test_that("invalid factor table gives a clear error", {
   options <- spaceFillingOptions(low = c(10, 4), high = c(10, 10))
   results <- runAnalysis("doeSpaceFillingDesign", "debug.csv", options, view = FALSE)
@@ -252,4 +264,15 @@ test_that("selected pair of factors is plotted", {
   testPlot <- results[["state"]][["figures"]][[plotName]][["obj"]]
   expect_identical(testPlot$scales$get_scales("x")$name, "C")
   expect_identical(testPlot$scales$get_scales("y")$name, "A")
+})
+
+test_that("A selected factor that is not in the design gives a plot error, not a failed analysis", {
+  options <- spaceFillingOptions(names = c("A", "B", "C"), low = c(0, 0, 0), high = c(1, 1, 1), runs = 6L)
+  options$spaceFillingPlotType <- "selectedPair"
+  options$spaceFillingPlotHorizontalFactor <- 2L
+  options$spaceFillingPlotVerticalFactor <- 5L
+  results <- runAnalysis("doeSpaceFillingDesign", "debug.csv", options, view = FALSE)
+  expect_identical(results[["status"]], "complete")
+  expect_match(results[["results"]][["spaceFillingPlot"]][["error"]][["errorMessage"]], "only 3 factors")
+  expect_length(results[["results"]][["designTable"]][["data"]], 6L)
 })

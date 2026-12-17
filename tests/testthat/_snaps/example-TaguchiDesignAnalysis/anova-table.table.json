@@ -1,0 +1,109 @@
+{
+  "casesAcrossColumns": false,
+  "citation": [
+    "Phadke, M. S. (1989). Quality Engineering Using Robust Design. Prentice Hall.",
+    "Taguchi, G. (1987). System of Experimental Design: Engineering Methods to Optimize Quality and Minimize Cost. Unipub Kraus International Publications."
+  ],
+  "data": [
+    {
+      "contribution": 4.36871516533605,
+      "df": 1,
+      "f": "",
+      "ms": 5.036245470789331,
+      "p": "",
+      "source": "A",
+      "ss": 5.036245470789331
+    },
+    {
+      "contribution": 83.26006737455725,
+      "df": 1,
+      "f": "",
+      "ms": 95.98202705908702,
+      "p": "",
+      "source": "B",
+      "ss": 95.98202705908702
+    },
+    {
+      "contribution": 12.371217460106696,
+      "df": 1,
+      "f": "",
+      "ms": 14.261512949155536,
+      "p": "",
+      "source": "C",
+      "ss": 14.261512949155536
+    },
+    {
+      "contribution": 100,
+      "df": 3,
+      "f": "",
+      "ms": "",
+      "p": "",
+      "source": "Total",
+      "ss": 115.27978547903189
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Main-effects model of the signal-to-noise ratios (one value per run). The sum of squares of a factor is adjusted for the other factors."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "The factors use all degrees of freedom of the signal-to-noise ratios (saturated design), so there is no error term and no F-test. The contribution shows the share of each factor in the total sum of squares."
+    }
+  ],
+  "name": "anovaTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "source",
+        "title": "Source",
+        "type": "string"
+      },
+      {
+        "name": "df",
+        "title": "df",
+        "type": "integer"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "ss",
+        "title": "Sum of squares",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "ms",
+        "title": "Mean square",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "f",
+        "title": "F",
+        "type": "number"
+      },
+      {
+        "format": "dp:3;p:.001",
+        "name": "p",
+        "title": "p",
+        "type": "pvalue"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "contribution",
+        "title": "Contribution (%)",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "ANOVA of Signal-to-Noise Ratios"
+}

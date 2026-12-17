@@ -30,9 +30,9 @@ doeScreeningDesignInternal <- function(jaspResults, dataset, options, ...) {
   }
 
   # export first, so that the summary table can say whether the file was written
-  .doeRsmExportDesign(options, design[["display"]], design[["factorNames"]], 2L + seq_along(design[["factorNames"]]))
+  exported <- .doeWorksheetExport(options, design[["display"]], design[["factorNames"]], 2L + seq_along(design[["factorNames"]]))
 
-  .doeScreeningSummaryTable(jaspResults, options, design)
+  .doeScreeningSummaryTable(jaspResults, options, design, exported)
   .doeScreeningDesignTable(jaspResults, options, design)
   .doeScreeningCorrelationMapPlot(jaspResults, options, design)
 }
@@ -45,6 +45,28 @@ doeScreeningDesignInternal <- function(jaspResults, dataset, options, ...) {
 
 .doeScreeningBaseDependencies <- function() {
   return(c(.doeScreeningDesignDependencies(), "centerpoints", "replications", "setSeed", "seed", "randomSeed"))
+}
+
+# Writes the worksheet of a design generator when 'Export design' is checked. Returns NA when no export is asked for,
+# otherwise whether the file was written: writing can fail, e.g. for a folder that JASP may not write to.
+.doeWorksheetExport <- function(options, design, factorNames, factorIndices, responseNames = "Response") {
+  if (options[["exportDesignFile"]] == "" || !options[["actualExporter"]])
+    return(NA)
+  written <- try(.doeRsmExportDesign(options, design, factorNames, factorIndices, responseNames = responseNames), silent = TRUE)
+  return(!isTryError(written) && dir.exists(dirname(options[["exportDesignFile"]])))
+}
+
+# Footnote on the export for the summary table of a design generator; exported as returned by .doeWorksheetExport()
+.doeWorksheetExportFootnote <- function(table, options, exported) {
+  if (options[["exportDesignFile"]] == "")
+    return()
+  if (!options[["actualExporter"]]) {
+    table$addFootnote(gettext("The design is not exported until 'Export design' is checked."))
+  } else if (isTRUE(exported)) {
+    table$addFootnote(gettextf("The design is exported as '%1$s'.", basename(options[["exportDesignFile"]])))
+  } else {
+    table$addFootnote(gettextf("The design could not be written to '%1$s'. Check that the folder exists and that JASP may write to it.", options[["exportDesignFile"]]))
+  }
 }
 
 # Antisymmetric conference matrix of order 12 (Paley construction from the quadratic residues modulo 11):
@@ -264,7 +286,7 @@ doeScreeningDesignInternal <- function(jaspResults, dataset, options, ...) {
   return(list(projectivity = projectivity, unchecked = FALSE))
 }
 
-.doeScreeningSummaryTable <- function(jaspResults, options, design) {
+.doeScreeningSummaryTable <- function(jaspResults, options, design, exported) {
   if (!is.null(jaspResults[["doeScreeningSummaryTable"]]))
     return()
 
@@ -347,17 +369,7 @@ doeScreeningDesignInternal <- function(jaspResults, dataset, options, ...) {
 
   if (!options[["displayDesign"]])
     tb$addFootnote(gettext("Click 'Display design' to show the design."))
-  if (options[["exportDesignFile"]] != "") {
-    if (!options[["actualExporter"]]) {
-      tb$addFootnote(gettext("The design is not exported until 'Export design' is checked."))
-    } else {
-      if (file.exists(options[["exportDesignFile"]])) {
-        tb$addFootnote(gettextf("The design is exported as '%1$s'.", basename(options[["exportDesignFile"]])))
-      } else {
-        tb$addFootnote(gettextf("The design could not be written to '%1$s'. Check that the folder exists.", options[["exportDesignFile"]]))
-      }
-    }
-  }
+  .doeWorksheetExportFootnote(tb, options, exported)
 }
 
 .doeScreeningDesignTable <- function(jaspResults, options, design) {

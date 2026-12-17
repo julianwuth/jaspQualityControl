@@ -1,0 +1,67 @@
+{
+  "casesAcrossColumns": false,
+  "data": [
+    {
+      "input": "x1",
+      "lower": 0,
+      "range": 2.8180982331035875,
+      "rangeScaled": 0.5636196466207175,
+      "upper": 5
+    },
+    {
+      "input": "x2",
+      "lower": 0,
+      "range": 2.7588088002096294,
+      "rangeScaled": 0.5517617600419259,
+      "upper": 5
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "The range (length-scale) is the distance in an input over which the correlation of the response decays; a large range means the response changes slowly along that input. The scaled range is relative to the width of the search region."
+    }
+  ],
+  "name": "hyperparameterTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "input",
+        "title": "Input",
+        "type": "string"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "lower",
+        "overTitle": "Search Region",
+        "title": "Lower",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "upper",
+        "overTitle": "Search Region",
+        "title": "Upper",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "rangeScaled",
+        "title": "Range (scaled)",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "range",
+        "title": "Range (original units)",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Covariance Parameters"
+}

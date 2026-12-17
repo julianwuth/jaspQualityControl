@@ -21,14 +21,20 @@ doeOptimalDesignInternal <- function(jaspResults, dataset, options, ...) {
   .doeOptimalComputeDesign(jaspResults, options)
   result <- jaspResults[["doeOptimalDesignState"]]$object
 
-  .doeOptimalSummaryTable(jaspResults, options, result)
+  # export before the summary table, so that it can say whether the file was written
+  display  <- NULL
+  exported <- NA
+  if (is.null(result[["error"]])) {
+    display  <- .doeOptimalDisplayDesign(options, result)
+    exported <- .doeWorksheetExport(options, display, result[["factorNames"]], 2L + seq_along(result[["factorNames"]]))
+  }
+
+  .doeOptimalSummaryTable(jaspResults, options, result, exported)
 
   if (!is.null(result[["error"]]))
     return()
 
-  display <- .doeOptimalDisplayDesign(options, result)
   .doeOptimalDesignTable(jaspResults, options, result, display)
-  .doeRsmExportDesign(options, display, result[["factorNames"]], 2L + seq_along(result[["factorNames"]]))
 }
 
 # limits that keep the exchange algorithm responsive
@@ -601,7 +607,7 @@ doeOptimalDesignInternal <- function(jaspResults, dataset, options, ...) {
 
 # Output ----
 
-.doeOptimalSummaryTable <- function(jaspResults, options, result) {
+.doeOptimalSummaryTable <- function(jaspResults, options, result, exported) {
 
   if (!is.null(jaspResults[["doeOptimalDesignSummaryTable"]]))
     return()
@@ -667,13 +673,7 @@ doeOptimalDesignInternal <- function(jaspResults, dataset, options, ...) {
 
   if (!options[["displayDesign"]])
     tb$addFootnote(gettext("Click 'Display design' to show the design."))
-  if (options[["exportDesignFile"]] != "") {
-    if (!options[["actualExporter"]]) {
-      tb$addFootnote(gettext("The design is not exported until 'Export design' is checked."))
-    } else {
-      tb$addFootnote(gettextf("The design is exported as '%1$s'.", basename(options[["exportDesignFile"]])))
-    }
-  }
+  .doeWorksheetExportFootnote(tb, options, exported)
 }
 
 .doeOptimalDesignTable <- function(jaspResults, options, result, display) {

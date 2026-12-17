@@ -50,7 +50,8 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
     .doeFactorialGenerateDesignTable(jaspResults, options, design)
 
     factorNames <- .doeRsmCategorical2df(options[["categoricalVariables"]])[["name"]]
-    .doeRsmExportDesign(options, design[["display"]], factorNames, 2L + seq_along(factorNames))
+    # a file that cannot be written (e.g. a folder JASP may not write to) must not stop the analysis
+    .doeWorksheetExport(options, design[["display"]], factorNames, 2L + seq_along(factorNames))
   }
 }
 

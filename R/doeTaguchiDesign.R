@@ -20,12 +20,21 @@ doeTaguchiDesignInternal <- function(jaspResults, dataset, options, ...) {
 
   spec <- .doeTaguchiDesignSpec(options)
 
-  .doeTaguchiDesignSummaryTable(jaspResults, options, spec)
+  # export before the summary table, so that it can say whether the file was written
+  design   <- NULL
+  exported <- NA
+  if (!is.character(spec)) {
+    design <- try(.doeTaguchiGenerateDesign(options, spec))
+    if (!isTryError(design))
+      exported <- .doeWorksheetExport(options, design[["display"]], spec[["factorNames"]], 2L + seq_along(spec[["factorNames"]]),
+                                      responseNames = design[["responseNames"]])
+  }
+
+  .doeTaguchiDesignSummaryTable(jaspResults, options, spec, exported)
 
   if (is.character(spec))
     return()
 
-  design <- try(.doeTaguchiGenerateDesign(options, spec))
   if (isTryError(design)) {
     tb <- createJaspTable(title = gettext("Taguchi Design"), position = 2L)
     tb$dependOn(options = c(.doeTaguchiDesignBaseDependencies(), "codedOutput", "runOrder"))
@@ -36,9 +45,6 @@ doeTaguchiDesignInternal <- function(jaspResults, dataset, options, ...) {
 
   .doeTaguchiDesignTable(jaspResults, options, spec, design)
   .doeTaguchiOuterArrayTable(jaspResults, options, spec, design)
-
-  .doeRsmExportDesign(options, design[["display"]], spec[["factorNames"]], 2L + seq_along(spec[["factorNames"]]),
-                      responseNames = design[["responseNames"]])
 }
 
 .doeTaguchiDesignBaseDependencies <- function() {
@@ -173,7 +179,8 @@ doeTaguchiDesignInternal <- function(jaspResults, dataset, options, ...) {
   unname(vapply(as.data.frame(design), function(column) as.integer(as.character(column)), integer(nrow(design))))
 }
 
-.doeTaguchiFactorKeys <- function(nFactors) paste0("factor", seq_len(nFactors))
+# sprintf() gives no key for zero factors (paste0() would give "factor")
+.doeTaguchiFactorKeys <- function(nFactors) sprintf("factor%d", seq_len(nFactors))
 
 .doeTaguchiGenerateDesign <- function(options, spec) {
   seed   <- .doeGetSeed(options)
@@ -216,7 +223,7 @@ doeTaguchiDesignInternal <- function(jaspResults, dataset, options, ...) {
   out
 }
 
-.doeTaguchiDesignSummaryTable <- function(jaspResults, options, spec) {
+.doeTaguchiDesignSummaryTable <- function(jaspResults, options, spec, exported) {
   if (!is.null(jaspResults[["designSummaryTable"]]))
     return()
 
@@ -263,13 +270,7 @@ doeTaguchiDesignInternal <- function(jaspResults, dataset, options, ...) {
                             paste(confounded, collapse = ", ")))
   if (!options[["displayDesign"]])
     tb$addFootnote(gettext("Click 'Display design' to show the design."))
-  if (options[["exportDesignFile"]] != "") {
-    if (!options[["actualExporter"]]) {
-      tb$addFootnote(gettext("The design is not exported until 'Export design' is checked."))
-    } else {
-      tb$addFootnote(gettextf("The design is exported as '%1$s'.", basename(options[["exportDesignFile"]])))
-    }
-  }
+  .doeWorksheetExportFootnote(tb, options, exported)
 }
 
 .doeTaguchiDesignTable <- function(jaspResults, options, spec, design) {

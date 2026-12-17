@@ -220,7 +220,9 @@ Form
 						info:			qsTr("Number of the factor on the horizontal axis.")
 						defaultValue:	1
 						min:			1
-						max:			numberOfFactors.intValue
+						// not bound to the number of factors: a value above it would block the whole form after fewer factors are set,
+						// even while the plot is off; the plot itself reports a factor that is not in the design
+						max:			numberOfFactors.max
 					}
 
 					IntegerField
@@ -230,7 +232,7 @@ Form
 						info:			qsTr("Number of the factor on the vertical axis.")
 						defaultValue:	2
 						min:			1
-						max:			numberOfFactors.intValue
+						max:			numberOfFactors.max
 					}
 				}
 			}

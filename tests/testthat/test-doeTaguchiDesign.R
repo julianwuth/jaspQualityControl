@@ -247,6 +247,18 @@ test_that("Exported worksheet has the factor names and empty response columns Y1
   expect_true(all(unlist(exported[c("Speed", "Feed", "Depth")]) %in% c("a", "b", "c")))
 })
 
+test_that("An export that cannot be written does not stop the analysis", {
+  options <- .taguchiDesignOptions("L8", 1:3)
+  # a directory cannot be written as a file: the analysis completes and the summary says that nothing was written
+  options$exportDesignFile <- tempdir()
+  options$actualExporter   <- TRUE
+  results <- runAnalysis("doeTaguchiDesign", NULL, options, view = FALSE)
+  expect_identical(results[["status"]], "complete")
+  footnotes <- vapply(results[["results"]][["designSummaryTable"]][["footnotes"]], `[[`, character(1), "text")
+  expect_true(any(grepl("could not be written", footnotes)))
+  expect_false(any(grepl("is exported as", footnotes)))
+})
+
 # Input errors ####
 
 test_that("Invalid factor input gives a clear error", {

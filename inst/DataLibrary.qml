@@ -154,4 +154,20 @@ DataLibrary
 		path:			"examples/ResponseSurfaceDesignAnalysis.jasp"
 		dataFile:		"examples/ResponseSurfaceDesignAnalysis.csv"
 	}
+
+	DataFile
+	{
+		name:			qsTr("Analyze Design - Taguchi Design")
+		description:	qsTr("A dataset containing two replicate measurements (y1 and y2) of a response for each of the four runs of an L4 orthogonal array with three two-level control factors (A, B and C).  <br><br> The example JASP file demonstrates the analysis of a Taguchi design with smaller-the-better signal-to-noise ratios.<br><br> <i>Synthetic data.</i>")
+		path:			"examples/TaguchiDesignAnalysis.jasp"
+		dataFile:		"examples/TaguchiDesignAnalysis.csv"
+	}
+
+	DataFile
+	{
+		name:			qsTr("Kriging and Bayesian Optimization")
+		description:	qsTr("A dataset containing a response (Score) observed at 18 settings of two continuous inputs (x1 and x2).  <br><br> The example JASP file demonstrates fitting a Kriging model with an estimated nugget and suggesting the next run with expected improvement, within the search region from 0 to 5 for both inputs and under the linear constraint x1 + x2 ≤ 5.<br><br> <i>Synthetic data.</i>")
+		path:			"examples/KrigingBayesianOptimization.jasp"
+		dataFile:		"examples/KrigingBayesianOptimization.csv"
+	}
 }

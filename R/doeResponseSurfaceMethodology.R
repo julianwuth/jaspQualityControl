@@ -38,7 +38,8 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
     categoricalNames <- if (nCategorical > 0) as.character(unlist(options[["categoricalVariables"]][[1L]][["values"]]))[seq_len(nCategorical)] else character(0)
     factorNames <- c(continuousNames, categoricalNames)
     factorIndices <- c(2L + seq_len(nContinuous), ncol(design) - nCategorical + seq_len(nCategorical))
-    .doeRsmExportDesign(options, design, factorNames, factorIndices)
+    # a file that cannot be written (e.g. a folder JASP may not write to) must not stop the analysis
+    .doeWorksheetExport(options, design, factorNames, factorIndices)
   }
 
 }

@@ -21,18 +21,20 @@ doeSpaceFillingDesignInternal <- function(jaspResults, dataset, options, ...) {
   factors <- .doeSpaceFillingFactors(options)
   error   <- .doeSpaceFillingCheckInput(options, factors)
 
-  .doeSpaceFillingSummaryTable(jaspResults, options, error)
-  if (!is.null(error))
+  if (!is.null(error)) {
+    .doeSpaceFillingSummaryTable(jaspResults, options, error, exported = NA)
     return()
+  }
 
   unitDesign <- .doeSpaceFillingUnitDesign(jaspResults, options)
   design     <- .doeSpaceFillingDisplayDesign(options, unitDesign[["design"]], factors)
+  # export before the summary table, so that it can say whether the file was written
+  exported   <- .doeWorksheetExport(options, design, factors[["name"]], 2L + seq_len(nrow(factors)))
 
+  .doeSpaceFillingSummaryTable(jaspResults, options, error, exported)
   .doeSpaceFillingDesignTable(jaspResults, options, design, factors)
   .doeSpaceFillingCriteriaTable(jaspResults, options, unitDesign)
   .doeSpaceFillingPlot(jaspResults, options, design, factors)
-
-  .doeRsmExportDesign(options, design, factors[["name"]], 2L + seq_len(nrow(factors)))
 }
 
 # options that change the design in the unit cube
@@ -75,13 +77,13 @@ doeSpaceFillingDesignInternal <- function(jaspResults, dataset, options, ...) {
   return(NULL)
 }
 
-.doeSpaceFillingSummaryTable <- function(jaspResults, options, error) {
+.doeSpaceFillingSummaryTable <- function(jaspResults, options, error, exported) {
 
   if (!is.null(jaspResults[["designSummaryTable"]]))
     return()
 
   tb <- createJaspTable(title = gettext("Design Summary"), position = 1L)
-  tb$dependOn(options = c(.doeSpaceFillingDesignDependencies(options), "factors", "displayDesign"))
+  tb$dependOn(options = c(.doeSpaceFillingDesignDependencies(options), "factors", "displayDesign", "exportDesignFile", "actualExporter"))
   tb$addColumnInfo(name = "title",    title = gettext("Variable"),          type = "string")
   tb$addColumnInfo(name = "factors",  title = gettext("Factors"),           type = "integer")
   tb$addColumnInfo(name = "runs",     title = gettext("Runs"),              type = "integer")
@@ -110,6 +112,7 @@ doeSpaceFillingDesignInternal <- function(jaspResults, dataset, options, ...) {
   tb$addFootnote(gettextf("Design generated with seed %1$s.", .doeGetSeed(options)))
   if (!options[["displayDesign"]])
     tb$addFootnote(gettext("Click 'Display design' to show the design."))
+  .doeWorksheetExportFootnote(tb, options, exported)
 }
 
 # The design in the unit cube [0, 1]^k; the maximin search can take a while, so it is kept in a state

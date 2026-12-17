@@ -1,0 +1,98 @@
+{
+  "casesAcrossColumns": false,
+  "data": [
+    {
+      "acquisition": 1.3945662944089214,
+      "input1": 1.5293341794431683,
+      "input2": 2.87099872219542,
+      "mean": 14.572853774371602,
+      "sd": 1.1476453053363962,
+      "suggestion": 1
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "All suggestions satisfy the linear constraints: x1 + x2 <= 5."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Goal: maximize. Expected improvement over the best predicted mean at the observed runs (13.2391) by more than the exploration value 0.01 (in units of the response)."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Model fit and candidate points generated with seed 1."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "The expected improvement of the first suggestion is 34.8% of the observed response range. Values near zero mean that the model expects little gain from further runs."
+    },
+    {
+      "cols": [
+        "sd"
+      ],
+      "myOrder": 16,
+      "rows": null,
+      "symbol": 0,
+      "text": "SD: standard deviation of the predicted mean response (the uncertainty of the model at that point, without the noise of a single run)."
+    }
+  ],
+  "name": "suggestionsTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "suggestion",
+        "title": "Suggestion",
+        "type": "integer"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "input1",
+        "title": "x1",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "input2",
+        "title": "x2",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "mean",
+        "title": "Predicted mean",
+        "type": "number"
+      },
+      {
+        ".footnotes": [
+          4
+        ],
+        "format": "sf:4;dp:3",
+        "name": "sd",
+        "title": "SD",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "acquisition",
+        "title": "Expected improvement",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Suggested Next Runs"
+}

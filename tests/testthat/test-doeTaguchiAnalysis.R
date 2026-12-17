@@ -228,6 +228,15 @@ test_that("Nominal the best notes runs with a mean of zero or below", {
   expect_false(any(grepl("zero or negative", .taguchiFootnotes(results[["results"]][["runTable"]]))))
 })
 
+test_that("Without assigned variables the analysis shows empty tables", {
+  options <- .taguchiAnalysisOptions(list(), list())
+  results <- runAnalysis("doeTaguchiAnalysis", exampleData, options, view = FALSE)
+  expect_identical(results[["status"]], "complete")
+  table <- results[["results"]][["runTable"]]
+  expect_length(table[["data"]], 0)
+  expect_identical(vapply(table[["schema"]][["fields"]], `[[`, character(1), "name"), c("run", "sn", "mean", "sd"))
+})
+
 test_that("All options of the form are listed by analysisOptions()", {
   options <- analysisOptions("doeTaguchiAnalysis")
   expected <- c("signalToNoiseType", "runTable", "responseTableSignalToNoise", "responseTableMeans", "optimalLevelsTable",

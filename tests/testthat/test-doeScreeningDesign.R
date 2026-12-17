@@ -332,6 +332,18 @@ test_that("exported worksheet carries the entered factor names", {
   expect_true(any(grepl("could not be written", footnotes)))
 })
 
+test_that("an export that cannot be written does not stop the analysis", {
+  options <- screeningOptions(nContinuous = 4L, nCategorical = 0L, runs = "12")
+  # a directory cannot be written as a file: the analysis completes and the summary says that nothing was written
+  options$exportDesignFile <- tempdir()
+  options$actualExporter   <- TRUE
+  results <- runScreening(options)
+  expect_identical(results[["status"]], "complete")
+  footnotes <- vapply(results[["results"]][["doeScreeningSummaryTable"]][["footnotes"]], `[[`, character(1), "text")
+  expect_true(any(grepl("could not be written", footnotes)))
+  expect_false(any(grepl("is exported as", footnotes)))
+})
+
 test_that("invalid factor tables give an error", {
   options <- screeningOptions(nContinuous = 3L, runs = "12")
   options$continuousFactors <- screeningFactorTable(c("A", "B", "A"), rep(-1, 3), rep(1, 3))

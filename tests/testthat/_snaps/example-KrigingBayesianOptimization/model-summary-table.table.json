@@ -1,0 +1,106 @@
+{
+  "casesAcrossColumns": false,
+  "data": [
+    {
+      "bestInput1": 0.7367954,
+      "bestInput2": 2.048486,
+      "bestResponse": 13.21894,
+      "bestRow": 3,
+      "covariance": "Matérn 5/2",
+      "logLik": -4.2467934563564,
+      "nugget": 0.005466561539691168,
+      "runs": 18,
+      "trend": "Constant",
+      "variance": 18.6998846767269
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "The inputs are scaled to [0, 1] over the search region before the model is fitted by maximum likelihood."
+    },
+    {
+      "cols": [
+        "nugget"
+      ],
+      "myOrder": 25,
+      "rows": null,
+      "symbol": 0,
+      "text": "The nugget is the estimated variance of the noise in the response."
+    }
+  ],
+  "name": "modelSummaryTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "runs",
+        "title": "Runs",
+        "type": "integer"
+      },
+      {
+        "name": "covariance",
+        "title": "Covariance",
+        "type": "string"
+      },
+      {
+        "name": "trend",
+        "title": "Trend",
+        "type": "string"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "logLik",
+        "title": "Log-likelihood",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "variance",
+        "title": "Process variance",
+        "type": "number"
+      },
+      {
+        ".footnotes": [
+          1
+        ],
+        "format": "sf:4;dp:3",
+        "name": "nugget",
+        "title": "Nugget",
+        "type": "number"
+      },
+      {
+        "name": "bestRow",
+        "overTitle": "Best Observed Run",
+        "title": "Row",
+        "type": "integer"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "bestInput1",
+        "overTitle": "Best Observed Run",
+        "title": "x1",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "bestInput2",
+        "overTitle": "Best Observed Run",
+        "title": "x2",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "bestResponse",
+        "overTitle": "Best Observed Run",
+        "title": "Score",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Kriging Model Summary"
+}

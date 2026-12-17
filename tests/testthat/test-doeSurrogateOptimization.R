@@ -287,6 +287,48 @@ test_that("Plot axes: the selected inputs, otherwise the first (other) input; th
   expect_equal(axes(fit, options)[c("axes", "held", "values")], list(axes = c(1, 2), held = 3, values = c(2, 5, 10)))
 })
 
+test_that("Surface plots show only the runs inside the search region", {
+  data <- data.frame(a = c(0.2, 1.1, 2.3, 3.4, 4.6, 5.5, 6.7, 7.4, 8.6, 9.5, 0.9, 5.1),
+                     b = c(5.3, 9.1, 1.7, 7.6, 3.2, 0.4, 6.4, 2.6, 8.4, 4.4, 2.1, 6.9))
+  data$y <- with(data, -(a - 4)^2 - (b - 5)^2)
+  options <- surrogateOptions("y", c("a", "b"), lower = c("1", "1"), upper = c("9", "9"), predictedMeanPlot = TRUE)
+  results <- surrogateRun(data, options)
+  expect_identical(results[["status"]], "complete")
+  plotName <- results[["results"]][["predictedMeanPlot"]][["data"]]
+  built    <- ggplot2::ggplot_build(results[["state"]][["figures"]][[plotName]][["obj"]])
+  # the axes end at the edges of the raster, half a grid cell beyond the search region
+  halfCell <- 8 / (options$plotGridPoints - 1) / 2
+  expect_equal(built$layout$panel_params[[1]]$x.range, c(1, 9) + c(-1, 1) * halfCell)
+  expect_equal(built$layout$panel_params[[1]]$y.range, c(1, 9) + c(-1, 1) * halfCell)
+  runs <- Filter(function(layer) "shape" %in% names(layer) && all(layer$shape == 21), built$data)
+  expect_length(runs, 1L)
+  expect_equal(nrow(runs[[1]]), sum(data$a >= 1 & data$a <= 9 & data$b >= 1 & data$b <= 9))
+})
+
+test_that("Plots with constraints: one opaque raster, infeasible cells grey; legends below the infill path and constraint plots", {
+  data <- data.frame(a = c(0.2, 1.1, 2.3, 3.4, 4.6, 5.5, 6.7, 7.4, 8.6, 9.5, 0.9, 5.1),
+                     b = c(5.3, 9.1, 1.7, 7.6, 3.2, 0.4, 6.4, 2.6, 8.4, 4.4, 2.1, 6.9))
+  data$y <- with(data, -(a - 4)^2 - (b - 5)^2)
+  options <- surrogateOptions("y", c("a", "b"), linearConstraints = "a + b <= 12", acquisitionPlot = TRUE, infillPathPlot = TRUE,
+                              constrainedSpacePlot = TRUE)
+  results <- surrogateRun(data, options)
+  plotObject <- function(name) results[["state"]][["figures"]][[results[["results"]][[name]][["data"]]]][["obj"]]
+  for (name in c("infillPathPlot", "constrainedSpacePlot"))
+    expect_identical(plotObject(name)$theme$legend.position, "bottom", info = name)
+
+  # a semi-transparent raster on top would make the conversion to the interactive plot very slow
+  for (name in c("acquisitionPlot", "constrainedSpacePlot")) {
+    rasters <- Filter(function(layer) inherits(layer$geom, "GeomRaster"), plotObject(name)$layers)
+    expect_length(rasters, 1L)
+    expect_null(rasters[[1]]$mapping$alpha)
+  }
+  acquisition <- plotObject("acquisitionPlot")$data
+  infeasible  <- acquisition$x + acquisition$y > 12 + 1e-6
+  expect_true(any(infeasible))
+  expect_true(all(is.na(acquisition$z[infeasible])))
+  expect_false(anyNA(acquisition$z[acquisition$x + acquisition$y < 12 - 1e-6]))
+})
+
 #### Input checks ####
 
 test_that("Invalid search bounds, constraints and too few runs give errors", {

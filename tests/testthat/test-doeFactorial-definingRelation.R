@@ -206,3 +206,14 @@ test_that("Without generators the tables ask for them", {
   expect_true(note %in% relationFootnotes(results))
   expect_true(note %in% vapply(results[["results"]][["showAliasStructure"]][["footnotes"]], `[[`, character(1), "text"))
 })
+
+test_that("an export that cannot be written does not stop the factorial worksheet", {
+  options <- relationOptions(3, 0)
+  # a directory cannot be written as a file
+  options$exportDesignFile <- tempdir()
+  options$actualExporter   <- TRUE
+  set.seed(1)
+  results <- runAnalysis("doeFactorial", "debug.csv", options, view = FALSE, quiet = TRUE)
+  expect_identical(results[["status"]], "complete")
+  expect_gt(length(designData(results)), 0)
+})

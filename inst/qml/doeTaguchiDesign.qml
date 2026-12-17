@@ -50,7 +50,8 @@ Form
 
 	Group
 	{
-		columns: 2
+		// one column: the labels of the orthogonal arrays are too wide for a second column next to them
+		columns: 1
 
 		Group
 		{
@@ -193,8 +194,8 @@ Form
 				return String.fromCharCode(65 + rowIndex);
 			if (columnIndex === 1)
 				return String(rowIndex + 1);
-			if (taguchiArray.currentValue === "L18" && rowIndex === 0 && columnIndex > 3)
-				return "";
+			// also a label for the third level of the two-level column 1 of L18: it is not used there, but an empty cell
+			// would stay empty when another array or column is chosen for the factor
 			return String(columnIndex - 1);
 		}
 	}

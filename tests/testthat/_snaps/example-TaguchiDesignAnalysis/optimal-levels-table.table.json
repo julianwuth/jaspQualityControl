@@ -1,0 +1,66 @@
+{
+  "casesAcrossColumns": false,
+  "citation": [
+    "Phadke, M. S. (1989). Quality Engineering Using Robust Design. Prentice Hall.",
+    "Taguchi, G. (1987). System of Experimental Design: Engineering Methods to Optimize Quality and Minimize Cost. Unipub Kraus International Publications."
+  ],
+  "data": [
+    {
+      "factor": "A",
+      "level": "-1",
+      "mean": 7.25,
+      "sn": -14.915875360189066
+    },
+    {
+      "factor": "B",
+      "level": "-1",
+      "mean": 3.75,
+      "sn": -11.139433523068368
+    },
+    {
+      "factor": "C",
+      "level": "1",
+      "mean": 6.25,
+      "sn": -14.149733479708178
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "The optimal level of a factor is the level with the largest mean signal-to-noise ratio; for every type of signal-to-noise ratio, larger is better."
+    }
+  ],
+  "name": "optimalLevelsTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "factor",
+        "title": "Factor",
+        "type": "string"
+      },
+      {
+        "name": "level",
+        "title": "Optimal level",
+        "type": "string"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "sn",
+        "title": "Mean S/N ratio at level",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "mean",
+        "title": "Mean response at level",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Optimal Levels"
+}

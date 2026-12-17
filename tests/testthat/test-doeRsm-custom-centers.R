@@ -25,3 +25,21 @@ test_that("custom Box-Behnken centers update summary and generated run counts", 
     expect_length(result$results$designTable$data, (24 + 3 * centers) * 4)
   }
 })
+
+test_that("an export that cannot be written does not stop the response surface worksheet", {
+  opts <- analysisOptions("doeResponseSurfaceMethodology")
+  opts$numberOfContinuous <- 3L
+  opts$continuousVariables <- list(
+    list(levels = paste("Row", 0:2), name = "data 1", values = LETTERS[1:3]),
+    list(levels = paste("Row", 0:2), name = "data 2", values = rep(-1, 3)),
+    list(levels = paste("Row", 0:2), name = "data 3", values = rep(1, 3)))
+  opts$designType <- "boxBehnkenDesign"
+  opts$selectedRow <- 0L
+  opts$displayDesign <- TRUE
+  # a directory cannot be written as a file
+  opts$exportDesignFile <- tempdir()
+  opts$actualExporter <- TRUE
+  result <- runAnalysis("doeResponseSurfaceMethodology", "debug.csv", opts)
+  expect_identical(result$status, "complete")
+  expect_gt(length(result$results$designTable$data), 0)
+})

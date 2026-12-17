@@ -347,6 +347,18 @@ test_that("The exported worksheet uses the entered factor names", {
   expect_true(all(is.na(exported$Response)))
 })
 
+test_that("An export that cannot be written does not stop the analysis", {
+  options <- .optimalOptions(continuous = c("Temperature", "Time"), model = "interactions", runs = 8)
+  # a directory cannot be written as a file: the analysis completes and the summary says that nothing was written
+  options$exportDesignFile <- tempdir()
+  options$actualExporter   <- TRUE
+  results <- .optimalRun(options)
+  expect_identical(results[["status"]], "complete")
+  footnotes <- vapply(results[["results"]][["doeOptimalDesignSummaryTable"]][["footnotes"]], `[[`, character(1), "text")
+  expect_true(any(grepl("could not be written", footnotes)))
+  expect_false(any(grepl("is exported as", footnotes)))
+})
+
 # Snapshots ####
 
 test_that("Design summary and design tables match", {

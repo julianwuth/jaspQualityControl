@@ -890,8 +890,13 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
 
 .doeSurrogateTheme <- function(plot, legend = "right") {
   # extra top margin so that the label of the highest break of an axis that ends at the plot edge is not cut off
-  plot + jaspGraphs::geom_rangeframe() + jaspGraphs::themeJaspRaw(legend.position = legend) +
+  plot <- plot + jaspGraphs::geom_rangeframe() + jaspGraphs::themeJaspRaw(legend.position = legend) +
     ggplot2::theme(plot.margin = ggplot2::margin(12, 6, 6, 6))
+  # several legends below the plot are stacked closely: side by side they would be wider than the plot
+  if (legend == "bottom")
+    plot <- plot + ggplot2::theme(legend.box = "vertical", legend.spacing.y = ggplot2::unit(0, "pt"),
+                                  legend.margin = ggplot2::margin(0, 0, 0, 0), legend.box.spacing = ggplot2::unit(4, "pt"))
+  plot
 }
 
 .doeSurrogateSurfacePlot <- function(fit, options, what, result = NULL) {
@@ -937,15 +942,19 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
 
   v  <- axes[["axes"]][2]
   df <- data.frame(x = grid[["x"]][, h], y = grid[["x"]][, v], z = z)
+  # the cells that violate the constraints are grey (missing values of the fill scale); a semi-transparent raster on top
+  # would be converted cell by cell to the interactive plot, which takes very long
+  if (what == "acquisition" && any(!feasible))
+    df$z[!feasible] <- NA
   p  <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y)) +
     ggplot2::geom_raster(ggplot2::aes(fill = z)) +
-    ggplot2::scale_fill_viridis_c(name = fillTitle)
-  if (stats::sd(df$z) > 0)
-    p <- p + ggplot2::geom_contour(ggplot2::aes(z = z), color = "white", alpha = 0.6, bins = 8)
-  if (what == "acquisition" && any(!feasible)) # the full grid keeps the cell size of the raster
-    p <- p + ggplot2::geom_raster(data = cbind(df, shade = ifelse(feasible, 0, 0.8)), ggplot2::aes(alpha = shade), fill = "grey60") +
-      ggplot2::scale_alpha_identity()
-  p <- p + ggplot2::geom_point(data = data.frame(x = fit[["x"]][, h], y = fit[["x"]][, v]), shape = 21, fill = "white", color = "black", size = 2.5)
+    ggplot2::scale_fill_viridis_c(name = fillTitle, na.value = "grey75")
+  if (isTRUE(stats::sd(df$z, na.rm = TRUE) > 0))
+    p <- p + ggplot2::geom_contour(data = df[!is.na(df$z), , drop = FALSE], ggplot2::aes(z = z), color = "white", alpha = 0.6, bins = 8)
+  # runs outside the search region (narrower bounds than the data) would widen the axes beyond the surface
+  inRegion <- fit[["x"]][, h] >= fit[["lower"]][h] & fit[["x"]][, h] <= fit[["upper"]][h] &
+    fit[["x"]][, v] >= fit[["lower"]][v] & fit[["x"]][, v] <= fit[["upper"]][v]
+  p <- p + ggplot2::geom_point(data = data.frame(x = fit[["x"]][inRegion, h], y = fit[["x"]][inRegion, v]), shape = 21, fill = "white", color = "black", size = 2.5)
   if (what == "acquisition")
     p <- p + ggplot2::geom_point(data = data.frame(x = result[["x"]][, h], y = result[["x"]][, v]), shape = 23, fill = "red", color = "black", size = 4)
   p <- p + ggplot2::scale_x_continuous(name = .doeSurrogateInputLabel(fit, h), expand = c(0, 0)) +
@@ -980,7 +989,8 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
          levels = c(gettext("Initial design"), gettext("Later run")))
 }
 
-.doeSurrogateInfillPathPlot <- function(fit, result, options) {
+# the legend is below the plot: on the right, its labels would be cut off at the default plot width
+.doeSurrogateInfillPathPlot <- function(fit, result, options, legend = "bottom") {
   axes     <- .doeSurrogatePlotAxes(fit, options)
   h        <- axes[["axes"]][1]
   runType  <- .doeSurrogateRunType(fit, options)
@@ -1021,7 +1031,7 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   yBreaks <- jaspGraphs::getPrettyAxisBreaks(c(runs$y, nextRuns$y, if (length(axes[["axes"]]) > 1) fit[["lower"]][v], if (length(axes[["axes"]]) > 1) fit[["upper"]][v]))
   p <- p + ggplot2::scale_x_continuous(name = xName, breaks = xBreaks, limits = range(xBreaks)) +
     ggplot2::scale_y_continuous(name = yName, breaks = yBreaks, limits = range(yBreaks))
-  .doeSurrogateTheme(p)
+  .doeSurrogateTheme(p, legend = legend)
 }
 
 .doeSurrogateConvergencePlot <- function(fit, result, options) {
@@ -1079,9 +1089,11 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   }
   lines <- do.call(rbind, lines)
 
+  # the region is one raster with a continuous fill (white: feasible, grey: violates a constraint), the runs are
+  # coloured by status; a raster with transparency would be converted cell by cell to the interactive plot (very slow)
   p <- ggplot2::ggplot() +
-    ggplot2::geom_raster(data = region, ggplot2::aes(x = x, y = y, alpha = shade), fill = "grey70") +
-    ggplot2::scale_alpha_identity()
+    ggplot2::geom_raster(data = region, ggplot2::aes(x = x, y = y, fill = shade)) +
+    ggplot2::scale_fill_gradient(low = "white", high = "grey75", limits = c(0, 1), guide = "none")
   if (!is.null(lines)) {
     ablines <- lines[lines$type == "abline", , drop = FALSE]
     vlines  <- lines[lines$type == "vline", , drop = FALSE]
@@ -1092,15 +1104,16 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   }
   nextName <- gettext("Suggested next run")
   p <- p +
-    ggplot2::geom_point(data = runs, ggplot2::aes(x = x, y = y, fill = status), shape = 21, size = 3, color = "black") +
+    ggplot2::geom_point(data = runs, ggplot2::aes(x = x, y = y, color = status), size = 3) +
     ggplot2::geom_point(data = data.frame(x = result[["x"]][, h], y = result[["x"]][, v]), ggplot2::aes(x = x, y = y, shape = nextName),
                         fill = "red", size = 4.5, color = "black") +
-    ggplot2::scale_fill_manual(name = NULL, values = stats::setNames(c("#009E73", "#D55E00"), c(feasibleName, infeasibleName))) +
+    ggplot2::scale_color_manual(name = NULL, values = stats::setNames(c("#009E73", "#D55E00"), c(feasibleName, infeasibleName))) +
     ggplot2::scale_shape_manual(name = NULL, values = 23) +
     ggplot2::scale_x_continuous(name = .doeSurrogateInputLabel(fit, h)) +
     ggplot2::scale_y_continuous(name = .doeSurrogateInputLabel(fit, v)) +
     ggplot2::coord_cartesian(xlim = c(fit[["lower"]][h], fit[["upper"]][h]), ylim = c(fit[["lower"]][v], fit[["upper"]][v]), expand = FALSE)
-  .doeSurrogateTheme(p)
+  # with the legend below, the label of the highest break of the horizontal axis (at the plot edge) needs a right margin
+  .doeSurrogateTheme(p, legend = "bottom") + ggplot2::theme(plot.margin = ggplot2::margin(12, 18, 6, 6))
 }
 
 # predicted mean, acquisition, infill path and convergence in one figure
@@ -1108,7 +1121,7 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   panels <- list(
     .doeSurrogateSurfacePlot(fit, options, "mean") + ggplot2::ggtitle(gettext("Predicted mean")),
     .doeSurrogateSurfacePlot(fit, options, "acquisition", result) + ggplot2::ggtitle(gettext("Acquisition function")),
-    .doeSurrogateInfillPathPlot(fit, result, options) + ggplot2::ggtitle(gettext("Infill path")),
+    .doeSurrogateInfillPathPlot(fit, result, options, legend = "right") + ggplot2::ggtitle(gettext("Infill path")),
     .doeSurrogateConvergencePlot(fit, result, options) + ggplot2::ggtitle(gettext("Convergence"))
   )
   panels <- lapply(panels, function(panel) panel + ggplot2::theme(plot.title = ggplot2::element_text(hjust = 0.5)))

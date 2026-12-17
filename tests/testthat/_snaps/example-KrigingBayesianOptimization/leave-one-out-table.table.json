@@ -1,0 +1,75 @@
+{
+  "casesAcrossColumns": false,
+  "data": [
+    {
+      "large": 1,
+      "max": 2.1668042123776745,
+      "mean": 0.00605984401310596,
+      "q2": 0.9874867934029193,
+      "rmse": 0.12738312070712557,
+      "runs": 18,
+      "sd": 1.0506748756716742
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Each run is predicted from the model fitted to the other runs, with the covariance parameters kept at their estimates. Q² = 1 - (sum of squared leave-one-out errors) / (total sum of squares). Standardized residual z = (observed - predicted) / prediction SD; if the prediction SDs are realistic, z has mean near 0 and SD near 1."
+    }
+  ],
+  "name": "leaveOneOutTable",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "runs",
+        "title": "Runs",
+        "type": "integer"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "rmse",
+        "title": "RMSE",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "q2",
+        "title": "Q²",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "mean",
+        "overTitle": "Standardized Residuals",
+        "title": "Mean",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "sd",
+        "overTitle": "Standardized Residuals",
+        "title": "SD",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "max",
+        "overTitle": "Standardized Residuals",
+        "title": "Maximum |z|",
+        "type": "number"
+      },
+      {
+        "name": "large",
+        "overTitle": "Standardized Residuals",
+        "title": "|z| > 2",
+        "type": "integer"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Leave-One-Out Cross-Validation"
+}
