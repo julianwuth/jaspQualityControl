@@ -566,6 +566,26 @@ test_that("Plots with constraints: one opaque raster, infeasible cells grey; one
   expect_equal(nrow(polygon$data), 3L) # the corner and the two points where the boundary leaves the plotted rectangle
 })
 
+test_that("Infeasible region: a constraint that is active at the held values gives no polygon", {
+  polygons    <- jaspQualityControl:::.doeSurrogateInfeasiblePolygons
+  constraints <- list(A = rbind(c(0, 0, 1), c(1, 1, 0)), b = c(2, 3), labels = c("x3 <= 2", "x1 + x2 <= 3"))
+  axes        <- list(axes = 1:2, held = 3L, values = c(NA, NA, 2))
+  # x3 is held on the boundary of the first constraint: only the second constraint cuts the slice
+  result <- polygons(constraints, axes, xRange = c(0, 4), yRange = c(0, 4), tolerance = 1e-7)
+  expect_identical(unique(result$violated), "x1 + x2 <= 3")
+  expect_true(all(result$x + result$y >= 3 - 1e-12))
+  # a violation below the tolerance counts as met, as for the cells of the surface
+  axes$values[3] <- 2 + 1e-9
+  expect_identical(unique(polygons(constraints, axes, c(0, 4), c(0, 4), tolerance = 1e-7)$violated), "x1 + x2 <= 3")
+  # held beyond the boundary: the whole slice violates the first constraint
+  axes$values[3] <- 2.5
+  result <- polygons(constraints, axes, c(0, 4), c(0, 4), tolerance = 1e-7)
+  first  <- result[result$violated == "x3 <= 2", ]
+  expect_equal(range(first$x), c(0, 4))
+  expect_equal(range(first$y), c(0, 4))
+  expect_null(polygons(constraints[c("A", "b", "labels")], list(axes = 1:2, held = 3L, values = c(NA, NA, 1)), c(0, 1), c(0, 1), tolerance = 1e-7))
+})
+
 test_that("Interactive plots: one legend entry per type of point, titled dashboard panels", {
   skip_if_not(exists("convertGgplotToPlotly", envir = asNamespace("jaspGraphs")), "jaspGraphs without interactive plots")
   data <- data.frame(a = c(0.2, 1.1, 2.3, 3.4, 4.6, 5.5, 6.7, 7.4, 8.6, 9.5, 0.9, 5.1),

@@ -1148,9 +1148,10 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
     halfCell <- (fit[["upper"]][c(h, v)] - fit[["lower"]][c(h, v)]) / (2 * (options[["plotGridPoints"]] - 1))
     polygons <- .doeSurrogateInfeasiblePolygons(result[["constraints"]], axes,
                                                 xRange = c(fit[["lower"]][h] - halfCell[1], fit[["upper"]][h] + halfCell[1]),
-                                                yRange = c(fit[["lower"]][v] - halfCell[2], fit[["upper"]][v] + halfCell[2]))
+                                                yRange = c(fit[["lower"]][v] - halfCell[2], fit[["upper"]][v] + halfCell[2]),
+                                                tolerance = .doeConstraintTolerance(result[["constraints"]], fit[["lower"]], fit[["upper"]]))
     if (!is.null(polygons))
-      p <- p + ggplot2::geom_polygon(data = polygons, ggplot2::aes(x = x, y = y, group = constraint), fill = "grey75", inherit.aes = FALSE)
+      p <- p + ggplot2::geom_polygon(data = polygons, ggplot2::aes(x = x, y = y, group = violated), fill = "grey75", inherit.aes = FALSE)
   }
   if (isTRUE(stats::sd(df$z, na.rm = TRUE) > 0))
     p <- p + ggplot2::geom_contour(data = df[!is.na(df$z), , drop = FALSE], ggplot2::aes(z = z), color = "white", alpha = 0.6, bins = 8)
@@ -1167,7 +1168,9 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
 
 # The parts of the plotted rectangle (xRange by yRange) that violate the constraints in the slice: per constraint the
 # rectangle clipped to the half-plane where it is violated (a convex polygon). NULL when no constraint is violated in it.
-.doeSurrogateInfeasiblePolygons <- function(constraints, axes, xRange, yRange) {
+# A constraint that is met up to the tolerance (as for the cells of the surface) gives no polygon, e.g. one that is exactly
+# active at the held values. The column `violated` holds the constraint as entered: the interactive plot shows it on hover.
+.doeSurrogateInfeasiblePolygons <- function(constraints, axes, xRange, yRange, tolerance) {
   h <- axes[["axes"]][1]
   v <- axes[["axes"]][2]
   corners  <- cbind(x = xRange[c(1, 2, 2, 1)], y = yRange[c(1, 1, 2, 2)])
@@ -1175,7 +1178,9 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   for (i in seq_len(nrow(constraints[["A"]]))) {
     a   <- constraints[["A"]][i, ]
     rhs <- constraints[["b"]][i] - sum(a[axes[["held"]]] * axes[["values"]][axes[["held"]]])
-    excess  <- as.numeric(corners %*% a[c(h, v)] - rhs) # > 0: violated
+    excess  <- as.numeric(corners %*% a[c(h, v)] - rhs) - tolerance # > 0: violated
+    if (max(excess) <= 0)
+      next
     polygon <- NULL
     for (j in 1:4) { # clip the rectangle edge by edge
       k <- j %% 4 + 1
@@ -1185,7 +1190,7 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
         polygon <- rbind(polygon, corners[j, ] + excess[j] / (excess[j] - excess[k]) * (corners[k, ] - corners[j, ]))
     }
     if (!is.null(polygon) && nrow(polygon) >= 3)
-      polygons[[length(polygons) + 1]] <- data.frame(x = polygon[, 1], y = polygon[, 2], constraint = i)
+      polygons[[length(polygons) + 1]] <- data.frame(x = polygon[, 1], y = polygon[, 2], violated = constraints[["labels"]][i])
   }
   if (length(polygons) == 0) NULL else do.call(rbind, polygons)
 }
