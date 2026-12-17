@@ -1,0 +1,84 @@
+{
+  "casesAcrossColumns": false,
+  "citation": [
+    "Montgomery, D. C. (2019). Design and Analysis of Experiments (10th ed.). Hoboken, NJ: Wiley."
+  ],
+  "data": [
+    {
+      "df": 1,
+      "f": 10147.414680445672,
+      "meanCenter": 450.85815,
+      "meanFactorial": 397.11166249999997,
+      "nCenter": 6,
+      "nFactorial": 8,
+      "p": 1.8279187776203629e-09,
+      "ss": 9904.062578014811
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Curvature is tested by adding an indicator of the center runs to the model (in coded units); the F-test uses the error mean square of the model with this indicator (5 df). The indicator is not part of the other results."
+    }
+  ],
+  "name": "Fatigue_tableCurvature",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "nFactorial",
+        "overTitle": "Runs",
+        "title": "Factorial",
+        "type": "integer"
+      },
+      {
+        "name": "nCenter",
+        "overTitle": "Runs",
+        "title": "Center",
+        "type": "integer"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "meanFactorial",
+        "overTitle": "Mean",
+        "title": "Factorial",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "meanCenter",
+        "overTitle": "Mean",
+        "title": "Center",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "ss",
+        "title": "Sum of squares",
+        "type": "number"
+      },
+      {
+        "name": "df",
+        "title": "df",
+        "type": "integer"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "f",
+        "title": "F",
+        "type": "number"
+      },
+      {
+        "format": "dp:3;p:.001",
+        "name": "p",
+        "title": "p",
+        "type": "pvalue"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Center-Point Curvature Test"
+}

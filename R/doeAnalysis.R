@@ -15,24 +15,6 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #
 
-# Enforce marginality on a fitted model: a squared term I(x^2) requires its
-# main effect x. step() treats I(x^2) as unrelated to x (unlike interactions),
-# so stepwise selection may retain a squared term without its linear term.
-# Re-add any missing main effects, refit, and report which were forced in.
-.enforceSquaredTermMarginality <- function(model,
-                                           data = eval(stats::getCall(model)[["data"]], environment(stats::formula(model)))) {
-  modelTerms  <- attr(stats::terms(model), "term.labels")
-  squaredVars <- gsub("^I\\((.+)\\^2\\)$", "\\1", grep("^I\\(.+\\^2\\)$", modelTerms, value = TRUE))
-  forcedMainEffects <- setdiff(squaredVars, modelTerms)
-  if (length(forcedMainEffects) > 0) {
-    # update the formula (pure manipulation) and refit with explicit data, so the
-    # refit does not depend on the data object being in scope by name (as update() would).
-    newFormula <- stats::update(stats::formula(model), paste(". ~ . +", paste(forcedMainEffects, collapse = " + ")))
-    model      <- stats::lm(newFormula, data = data)
-  }
-  return(list(model = model, forcedMainEffects = forcedMainEffects))
-}
-
 .formatCoefEquation <- function(x, digits = .numDecimals) {
   vapply(x, function(val) {
     if (val == 0) return("0")
@@ -49,6 +31,12 @@
   }, character(1))
 }
 
+# Enforce marginality on a fitted model: a squared term I(x^2) requires its
+# main effect x. step() treats I(x^2) as unrelated to x (unlike interactions),
+# so stepwise selection may retain a squared term without its linear term.
+# Re-add any missing main effects, refit with explicit data (so the refit does not
+# depend on the data object being in scope by name, as update() would), and report
+# which were forced in.
 .enforceSquaredTermMarginality <- function(model, data = stats::model.frame(model)) {
   modelTerms         <- attr(stats::terms(model), "term.labels")
   squaredVars        <- gsub("^I\\((.+)\\^2\\)$", "\\1", grep("^I\\(.+\\^2\\)$", modelTerms, value = TRUE))
@@ -139,12 +127,16 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
 
   .doeAnalysisSummaryTable(jaspResults, dependent, options, ready, coded)
   .doeAnalysisAnovaTable(jaspResults, dependent, options, ready, coded)
+  .doeAnalysisCurvatureTable(jaspResults, dependent, options, ready)
   .doeAnalysisCodingTable(jaspResults, dependent, options)
   .doeAnalysisCoefficientsTable(jaspResults, dependent, options, ready, coded)
   .doeAnalysisEquationTable(jaspResults, dependent, options, ready, coded)
   .doeAnalysisStepwiseTable(jaspResults, dependent, options, ready, coded, stepwiseMethod)
   .doeAnalysisPlotPareto(jaspResults, dependent, options, blocks, covariates, ready)
   .doeAnalysisPlotEffectNormalDistribution(jaspResults, dependent, options, blocks, covariates, ready)
+  .doeAnalysisPlotEffectsBar(jaspResults, dependent, options, blocks, covariates, ready)
+  .doeAnalysisPlotMainEffects(jaspResults, dependent, dataset, options, continuousPredictors, discretePredictors, ready)
+  .doeAnalysisPlotInteractions(jaspResults, dependent, dataset, options, continuousPredictors, discretePredictors, ready)
   .doeAnalysisPlotQQResiduals(jaspResults, dependent, options, ready)
   .doeAnalysisPlotHistResiduals(jaspResults, dependent, options, ready)
   .doeAnalysisPlotFittedVsResiduals(jaspResults, dependent, options, ready)
@@ -257,7 +249,8 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     "highestOrder", "order", "continuousFactorsFactorial", "modelTerms", "blocksFactorial",
     "designType", "continuousFactorsResponseSurface", "codeFactors", "rsmPredefinedModel", "fixedFactorsFactorial",
     "rsmPredefinedTerms", "dependentFactorial", "covariates", "codeFactorsMethod", "codeFactorsManualTable",
-    "squaredTerms", "sumOfSquaresType", "squaredTermsCoded", "stepwiseMethodResponseSurface", "stepwiseMethodFactorial")
+    "squaredTerms", "sumOfSquaresType", "squaredTermsCoded", "stepwiseMethodResponseSurface", "stepwiseMethodFactorial",
+    "stepwiseAlphaToRemove")
   return(deps)
 }
 
@@ -437,7 +430,11 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
       next
     }
 
-    if (stepwiseMethod != "enter") {
+    if (stepwiseMethod == "backwardPValue") {
+      selection <- .doeBackwardPValueSelection(formula, datasetCoded, options[["stepwiseAlphaToRemove"]], fixedTerms = blocks)
+      formula   <- selection[["formula"]]
+      result[["stepwiseResult"]] <- selection[["stepwiseResult"]]
+    } else if (stepwiseMethod != "enter") {
 
       stepwiseData <- datasetCoded # selection is part of the analysis, not a display choice
       fullModel <- lm(formula, data = stepwiseData)
@@ -497,6 +494,10 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
       formula       <- as.formula(paste(paste(deparse(formula), collapse = ""), paste(removedTerms, collapse = " - "), sep = " - "))
       regressionFit <- lm(formula, data = dataset)
     }
+    if (stepwiseMethod == "backwardPValue") { # removed before the selection, see .doeBackwardPValueSelection
+      removedTermsAliasedWith <- c(selection[["aliasedWith"]], removedTermsAliasedWith)
+      removedTerms            <- c(selection[["aliasedTerms"]], removedTerms)
+    }
 
     missingTerms <- .doeMissingLowerTerms(formula)
     if (length(missingTerms) > 0) {
@@ -537,6 +538,8 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
 
     result[["regression"]][c("s", "rsq", "adjrsq", "predrsq")]      <- .doeModelSummaryValues(regressionFit, regressionSummary)
     resultCoded[["regression"]][c("s", "rsq", "adjrsq", "predrsq")] <- .doeModelSummaryValues(regressionFitCoded, regressionSummaryCoded)
+    if (options[["designType"]] == "factorialDesign") # cheap, so computed whether or not the table is shown
+      result[["curvature"]] <- resultCoded[["curvature"]] <- .doeCurvatureTest(formula, datasetCoded, unlist(continuousPredictors), dep)
 
     # The accepted fits represent the same model. Test terms in coded units, independently of display units.
     anovaFitData    <- regressionFitCoded
@@ -2081,7 +2084,7 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     return(list(s = NA, rsq = 1, adjrsq = NA, predrsq = NA))
   list(s       = fitSummary[["sigma"]],
        rsq     = fitSummary[["r.squared"]],
-       adjrsq  = max(0, fitSummary[["adj.r.squared"]]), # can be negative
+       adjrsq  = fitSummary[["adj.r.squared"]], # shown when negative: the model explains less than its terms cost
        predrsq = .pred_r_squared(fit))
 }
 
@@ -2307,7 +2310,7 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     tb$addColumnInfo(name = "adjms", title = gettext("Mean square"), type = "number")
     tb$addColumnInfo(name = "fval",  title = "F", type = "number")
     tb$addColumnInfo(name = "pval",  title = "p", type = "pvalue")
-    tb$dependOn(options = .doeAnalysisBaseDependencies())
+    tb$dependOn(options = c("curvatureTest", .doeAnalysisBaseDependencies()))
     tb$position <- 2
     jaspResults[[dep]][["tableAnova"]] <- tb
     if (!ready || is.null(jaspResults[[dep]][["doeResult"]]) || jaspResults[[dep]]$getError()) {
@@ -2331,7 +2334,7 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
               "type3" = gettext("Type III sums of squares."))
     }
     tb$addFootnote(paste(ssFootnote, result[["codingNote"]]))
-    if (result[["factorialContinuous"]])
+    if (result[["factorialContinuous"]] && !.doeCurvatureTestShown(jaspResults[[dep]][["doeResult"]]$object, options))
       tb$addFootnote(gettext("Center-point curvature is not modeled automatically."))
     if (length(result[["omittedVars"]]) > 0 &&
         gettext("Pure error") %in% trimws(gsub("\u00a0", " ", result[["terms"]], fixed = TRUE)))
@@ -2513,6 +2516,10 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     tb <- createJaspTable(gettext("Stepwise results"))
 
     tb$addColumnInfo(name = "stepNr",  title = gettext("Step"), type = "string", combine = TRUE)
+    if (stepwiseMethod == "backwardPValue") {
+      tb$addColumnInfo(name = "removed", title = gettext("Removed term"), type = "string")
+      tb$addColumnInfo(name = "p",       title = "p", type = "pvalue")
+    }
     tb$addColumnInfo(name = "AIC",     title = "AIC", type = "number")
     tb$addColumnInfo(name = "formula", title =  gettext("Formula"), type = "string")
 
@@ -2528,10 +2535,26 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     result <- jaspResults[[dep]][["doeResult"]]$object[["stepwiseResult"]]
 
     tb$setData(result[["stepwiseResult"]])
-    tb$addFootnote(gettext("AIC selection in coded units. Tests and intervals do not account for model selection."))
+    if (stepwiseMethod == "backwardPValue") {
+      tb$addFootnote(gettextf("Backward elimination by p-value in coded units: each step removes the term with the largest p-value (partial F-test) among the terms whose removal keeps the model hierarchical, as long as that p-value is at least %1$s. Tests and intervals do not account for model selection.",
+                              format(options[["stepwiseAlphaToRemove"]])))
+    } else {
+      tb$addFootnote(gettext("AIC selection in coded units. Tests and intervals do not account for model selection."))
+    }
 
     excludedVars <- result[["excludedVars"]]
-    if (length(excludedVars) > 0) {
+    if (stepwiseMethod == "backwardPValue") {
+      if (length(result[["aliasedTerms"]]) > 0)
+        tb$addFootnote(sprintf(ngettext(length(result[["aliasedTerms"]]),
+                                        "The following term was removed before the selection because all its columns are aliased: %1$s.",
+                                        "The following terms were removed before the selection because all their columns are aliased: %1$s."),
+                               paste(result[["aliasedTerms"]], collapse = ", ")))
+      if (length(excludedVars) > 0)
+        tb$addFootnote(sprintf(ngettext(length(excludedVars),
+                                        "The following term was removed by the selection: %1$s.",
+                                        "The following terms were removed by the selection: %1$s."),
+                               paste(excludedVars, collapse = ", ")))
+    } else if (length(excludedVars) > 0) {
       message <- sprintf(ngettext(length(excludedVars),
                                   "The following covariate was considered but not included: %1$s.",
                                   "The following covariates were considered but not included: %1$s."),
@@ -2750,6 +2773,316 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
       ggplot2::theme(legend.position = "right")
 
     .doeSetEffectPlot(plot, p, result, options)
+  }
+}
+
+# Backward elimination by p-value, in coded units like the AIC methods (the selection is part of the analysis, not a
+# display choice). Starting from the full model, each step removes the term with the largest p-value of its partial
+# F-test (the current model against the model without the term, as drop1(test = "F")) among the terms that can leave
+# the model without breaking its hierarchy (no interaction or squared term that contains them remains, see
+# .doeMissingLowerTerms), as long as that p-value is at least alpha. The terms in fixedTerms (blocks) are never removed.
+# Terms with all their columns aliased in the full model are removed before the selection (they have no test, but
+# would keep their lower-order terms in the model); they are returned with their alias partners for the alias notes.
+# Returns the final formula and the stepwise result in the shape of the AIC methods, with the removed term and its p.
+.doeBackwardPValueSelection <- function(formula, data, alpha, fixedTerms = character(0)) {
+  response   <- deparse1(formula[[2]])
+  fitTerms   <- function(termLabels)
+    stats::lm(stats::reformulate(if (length(termLabels) > 0) termLabels else "1", response = response), data = data)
+  showTerm   <- function(term) gsub("I\\((.*)\\^2\\)", "\\1^2", term) # I(A^2) is shown as A^2, as for the AIC methods
+  showFormula <- function(fit) paste(showTerm(names(stats::coef(fit))[-1]), collapse = " + ")
+  stepRow    <- function(fit, removed, p)
+    data.frame(stepNr = 0, removed = removed, p = p, AIC = stats::extractAIC(fit)[2], formula = showFormula(fit))
+
+  fullFit      <- fitTerms(attr(stats::terms(formula), "term.labels"))
+  aliasedTerms <- .doeAliasedTerms(fullFit)[["full"]]
+  aliasedWith  <- .doeAliasedWith(fullFit, aliasedTerms)
+  fit          <- fitTerms(setdiff(attr(stats::terms(formula), "term.labels"), aliasedTerms))
+  if (fit[["df.residual"]] == 0)
+    stop(gettext("Backward elimination by p-value needs degrees of freedom for error, but the full model has none (it is saturated)."), call. = FALSE)
+
+  steps <- list(stepRow(fit, "", NA_real_))
+  repeat {
+    termLabels <- attr(stats::terms(fit), "term.labels")
+    candidates <- termLabels[!termLabels %in% fixedTerms]
+    candidates <- candidates[vapply(candidates, function(term) {
+      remaining <- setdiff(termLabels, term)
+      length(remaining) == 0 || length(.doeMissingLowerTerms(stats::reformulate(remaining, response = response))) == 0
+    }, logical(1))]
+    if (length(candidates) == 0)
+      break
+    pValues <- vapply(candidates, function(term) stats::anova(fitTerms(setdiff(termLabels, term)), fit)[["Pr(>F)"]][2], numeric(1))
+    if (all(is.na(pValues)) || max(pValues, na.rm = TRUE) < alpha)
+      break
+    removed <- which.max(pValues)
+    fit     <- fitTerms(setdiff(termLabels, candidates[removed]))
+    steps[[length(steps) + 1]] <- stepRow(fit, showTerm(candidates[removed]), unname(pValues[removed]))
+  }
+
+  stepwiseResult <- do.call(rbind, steps)
+  stepwiseResult[["stepNr"]] <- seq_len(nrow(stepwiseResult))
+  list(formula        = stats::formula(fit),
+       aliasedTerms   = aliasedTerms,
+       aliasedWith    = aliasedWith,
+       stepwiseResult = list(excludedVars      = stepwiseResult[["removed"]][-1], # in the order of removal
+                             stepwiseResult    = stepwiseResult,
+                             forcedMainEffects = character(0),
+                             aliasedTerms      = .doeFormatTermLabels(aliasedTerms)))
+}
+
+# Center-point curvature test of a two-level factorial design (Montgomery, 2019, ch. 6). Center runs have all continuous
+# factors at the middle of their low and high levels (0 in coded units), whatever the levels of the discrete factors and
+# blocks; factorial runs have all continuous factors at their low or high level. The test adds an indicator of the center
+# runs to the model (in coded units) and tests its extra sum of squares against the error mean square of the model with
+# the indicator. With a full factorial model and balanced runs, this sum of squares is the single-df contrast
+# nF * nC * (mean of factorial runs - mean of center runs)^2 / (nF + nC), and the error is the pure error. The indicator
+# is not part of the reported model. Returns the test, or a list with an error message when it cannot be done.
+.doeCurvatureTest <- function(formula, dataCoded, continuousVars, response, tolerance = 1e-8) {
+  continuousVars <- continuousVars[continuousVars != ""]
+  if (length(continuousVars) == 0)
+    return(list(error = gettext("The curvature test needs continuous factors: center runs are the runs with all continuous factors at the middle of their low and high levels.")))
+  settings    <- as.matrix(dataCoded[continuousVars])
+  isCenter    <- rowSums(abs(settings) > tolerance) == 0
+  isFactorial <- rowSums(abs(abs(settings) - 1) > tolerance) == 0
+  if (any(!isCenter & !isFactorial))
+    return(list(error = gettext("The curvature test applies to two-level designs with center runs, but some runs have continuous factors at other settings than their low, high and middle levels (e.g., axial runs, or runs with only some factors at the middle). Analyse such designs as a response surface design, with squared terms.")))
+  if (!any(isCenter))
+    return(list(error = gettext("The design has no center runs (all continuous factors at the middle of their low and high levels), so curvature cannot be tested.")))
+
+  dataCoded[["doeCenterRunIndicator"]] <- as.numeric(isCenter)
+  fitWithout <- stats::lm(formula, data = dataCoded)
+  fitWith    <- stats::lm(stats::update(formula, . ~ . + doeCenterRunIndicator), data = dataCoded)
+  if (is.na(stats::coef(fitWith)[["doeCenterRunIndicator"]]))
+    return(list(error = gettext("The center runs cannot be separated from the terms of the model (e.g., they are the only runs of a block), so curvature cannot be tested.")))
+
+  y        <- dataCoded[[response]]
+  nF       <- sum(isFactorial)
+  nC       <- sum(isCenter)
+  ss       <- stats::deviance(fitWithout) - stats::deviance(fitWith)
+  df       <- fitWithout[["df.residual"]] - fitWith[["df.residual"]]
+  dfError  <- fitWith[["df.residual"]]
+  f        <- if (dfError > 0) (ss / df) / (stats::deviance(fitWith) / dfError) else NA_real_
+  contrast <- nF * nC * (mean(y[isFactorial]) - mean(y[isCenter]))^2 / (nF + nC)
+  list(nFactorial    = nF,
+       nCenter       = nC,
+       meanFactorial = mean(y[isFactorial]),
+       meanCenter    = mean(y[isCenter]),
+       ss            = ss,
+       df            = df,
+       f             = f,
+       p             = if (dfError > 0) stats::pf(f, df, dfError, lower.tail = FALSE) else NA_real_,
+       dfError       = dfError,
+       adjusted      = abs(ss - contrast) > 1e-8 * max(1, abs(contrast)))
+}
+
+# Whether the center-point curvature test of a response is shown (and not an error), so that the ANOVA table need not
+# say that curvature is not modeled
+.doeCurvatureTestShown <- function(result, options) {
+  options[["designType"]] == "factorialDesign" && options[["curvatureTest"]] &&
+    !is.null(result[["curvature"]]) && is.null(result[["curvature"]][["error"]])
+}
+
+.doeAnalysisCurvatureTable <- function(jaspResults, dependent, options, ready) {
+  if (options[["designType"]] != "factorialDesign" || !options[["curvatureTest"]])
+    return()
+  for (dep in dependent) {
+    if (!is.null(jaspResults[[dep]][["tableCurvature"]]))
+      next
+    tb <- createJaspTable(gettext("Center-Point Curvature Test"))
+    tb$addColumnInfo(name = "nFactorial",    title = gettext("Factorial"),      type = "integer", overtitle = gettext("Runs"))
+    tb$addColumnInfo(name = "nCenter",       title = gettext("Center"),         type = "integer", overtitle = gettext("Runs"))
+    tb$addColumnInfo(name = "meanFactorial", title = gettext("Factorial"),      type = "number",  overtitle = gettext("Mean"))
+    tb$addColumnInfo(name = "meanCenter",    title = gettext("Center"),         type = "number",  overtitle = gettext("Mean"))
+    tb$addColumnInfo(name = "ss",            title = gettext("Sum of squares"), type = "number")
+    tb$addColumnInfo(name = "df",            title = gettext("df"),             type = "integer")
+    tb$addColumnInfo(name = "f",             title = "F",                       type = "number")
+    tb$addColumnInfo(name = "p",             title = "p",                       type = "pvalue")
+    tb$dependOn(options = c("curvatureTest", .doeAnalysisBaseDependencies()))
+    tb$addCitation("Montgomery, D. C. (2019). Design and Analysis of Experiments (10th ed.). Hoboken, NJ: Wiley.")
+    tb$position <- 2 # positions are integers: directly after the ANOVA table, which has the same position and is created before it
+    jaspResults[[dep]][["tableCurvature"]] <- tb
+    if (!ready || is.null(jaspResults[[dep]][["doeResult"]]) || jaspResults[[dep]]$getError())
+      next
+    curvature <- jaspResults[[dep]][["doeResult"]]$object[["curvature"]]
+    if (!is.null(curvature[["error"]])) {
+      tb$setError(curvature[["error"]])
+      next
+    }
+    tb$addRows(as.data.frame(curvature[c("nFactorial", "nCenter", "meanFactorial", "meanCenter", "ss", "df", "f", "p")]))
+    if (curvature[["dfError"]] > 0) {
+      tb$addFootnote(gettextf("Curvature is tested by adding an indicator of the center runs to the model (in coded units); the F-test uses the error mean square of the model with this indicator (%1$d df). The indicator is not part of the other results.",
+                              as.integer(curvature[["dfError"]])))
+    } else {
+      tb$addFootnote(gettext("Curvature is tested by adding an indicator of the center runs to the model (in coded units). There is no F-test: the model with this indicator has no degrees of freedom for error. Remove model terms or add replicated runs."))
+    }
+    if (curvature[["adjusted"]])
+      tb$addFootnote(gettext("The sum of squares is adjusted for the terms of the model (e.g., blocks, covariates or unbalanced runs), so it differs from the contrast between the two means."))
+  }
+}
+
+# Signed effects (2 x coefficient in coded units, as in the coefficients table), largest absolute effect on top, like the
+# Pareto chart. Terms without an effect (squared terms, discrete factors with more than two levels) are left out.
+.doeAnalysisPlotEffectsBar <- function(jaspResults, dependent, options, blocks, covariates, ready) {
+  if (!options[["effectsBarPlot"]])
+    return()
+  for (dep in dependent) {
+    if (!is.null(jaspResults[[dep]][["effectsBarPlot"]]))
+      next
+    plot <- createJaspPlot(title = gettext("Bar Chart of Effects"), width = 600, height = 400)
+    plot$dependOn(options = c("effectsBarPlot", "tableAlias", .doeAnalysisBaseDependencies()))
+    plot$position <- 11 # after the normal plot of effects (same position, created after it)
+    jaspResults[[dep]][["effectsBarPlot"]] <- plot
+    if (!ready || is.null(jaspResults[[dep]][["doeResult"]]) || jaspResults[[dep]]$getError())
+      next
+    result   <- jaspResults[[dep]][["doeResultCoded"]]$object[["regression"]]
+    plotData <- .doeEffectPlotData(result, options, blocks, covariates)
+    if (nrow(plotData) == 0) {
+      plot$setError(.doeNoEffectsError(result))
+      next
+    }
+    coefs          <- result[["coefficients"]]
+    plotData$value <- coefs[["effects"]][match(plotData$terms, coefs[["terms"]])]
+    plotData       <- plotData[!is.na(plotData$value), , drop = FALSE]
+    if (nrow(plotData) == 0) {
+      plot$setError(gettext("There are no effects to plot: effects are defined for main effects and interactions of continuous factors and of discrete factors with two levels, not for squared terms or terms of discrete factors with more than two levels."))
+      next
+    }
+    plotData   <- plotData[order(abs(plotData$value)), , drop = FALSE]
+    plotData$y <- seq_len(nrow(plotData))
+    yBreaks    <- jaspGraphs::getPrettyAxisBreaks(c(0, plotData$value))
+    p <- ggplot2::ggplot(data = plotData, mapping = ggplot2::aes(x = y, y = value)) +
+      ggplot2::geom_bar(stat = "identity") +
+      ggplot2::geom_hline(yintercept = 0) +
+      ggplot2::scale_x_continuous(name = gettext("Term"), breaks = plotData$y, labels = plotData$fac) +
+      ggplot2::scale_y_continuous(name = gettext("Effect"), breaks = yBreaks, limits = range(yBreaks)) +
+      ggplot2::coord_flip() +
+      jaspGraphs::geom_rangeframe() +
+      jaspGraphs::themeJaspRaw()
+    .doeSetEffectPlot(plot, p, result, options)
+  }
+}
+
+# Design factors of the means plots: the discrete, then the continuous factors (the order of the alias letters)
+.doeMeansPlotFactors <- function(continuousPredictors, discretePredictors) {
+  factors <- c(unlist(discretePredictors), unlist(continuousPredictors))
+  factors[factors != ""]
+}
+
+# Mean of the response at each level of a factor (each distinct value of a continuous factor), from the runs of the
+# response as they are, not from the model. Labels of continuous levels are rounded to 4 significant digits, unless that
+# gives distinct levels the same label (factor() would merge them): then the levels are shown in full.
+.doeLevelMeans <- function(y, x, by = NULL) {
+  levelsOf <- function(v) if (is.factor(v)) levels(droplevels(v)) else sort(unique(v))
+  labelsOf <- function(v) {
+    if (is.factor(v))
+      return(levelsOf(v))
+    labels <- as.character(signif(levelsOf(v), 4))
+    if (anyDuplicated(labels)) as.character(levelsOf(v)) else labels
+  }
+  groups   <- list(x = factor(x, levels = levelsOf(x), labels = labelsOf(x)))
+  if (!is.null(by))
+    groups[["by"]] <- factor(by, levels = levelsOf(by), labels = labelsOf(by))
+  means <- stats::aggregate(list(mean = y), groups, mean) # combinations without runs are left out
+  means[do.call(order, unname(as.list(means[names(groups)]))), , drop = FALSE]
+}
+
+.doeAnalysisPlotMainEffects <- function(jaspResults, dependent, dataset, options, continuousPredictors, discretePredictors, ready) {
+  if (!options[["mainEffectsPlot"]])
+    return()
+  factors <- .doeMeansPlotFactors(continuousPredictors, discretePredictors)
+  for (dep in dependent) {
+    if (!is.null(jaspResults[[dep]][["mainEffectsPlot"]]))
+      next
+    nColumns <- min(length(factors), 4)
+    nRows    <- ceiling(length(factors) / 4)
+    plot <- createJaspPlot(title = gettext("Main Effects Plot"), width = max(400, 250 * nColumns), height = 300 * max(1, nRows))
+    plot$dependOn(options = c("mainEffectsPlot", .doeAnalysisBaseDependencies()))
+    plot$position <- 11 # after the bar chart of effects (same position, created after it)
+    jaspResults[[dep]][["mainEffectsPlot"]] <- plot
+    if (!ready || is.null(jaspResults[[dep]][["doeResult"]]) || jaspResults[[dep]]$getError())
+      next
+    runs  <- dataset[!is.na(dataset[[dep]]), , drop = FALSE]
+    # one panel per factor; the levels are keyed by factor so that each panel keeps the order of its own levels
+    means <- do.call(rbind, lapply(seq_along(factors), function(i) {
+      levelMeans <- .doeLevelMeans(runs[[dep]], runs[[factors[i]]])
+      data.frame(factor = jaspBase::decodeColNames(factors[i]), key = paste0(i, "\r", levelMeans$x), mean = levelMeans$mean)
+    }))
+    means$factor <- factor(means$factor, levels = unique(means$factor))
+    means$key    <- factor(means$key, levels = unique(means$key))
+    yBreaks <- jaspGraphs::getPrettyAxisBreaks(c(means$mean, mean(runs[[dep]])))
+    p <- ggplot2::ggplot(data = means, mapping = ggplot2::aes(x = key, y = mean, group = factor)) +
+      ggplot2::geom_hline(yintercept = mean(runs[[dep]]), linetype = "dashed", color = "grey") +
+      jaspGraphs::geom_line() +
+      jaspGraphs::geom_point() +
+      ggplot2::facet_wrap(~ factor, ncol = nColumns, scales = "free_x") +
+      ggplot2::scale_x_discrete(name = gettext("Level"), labels = function(keys) sub("^[0-9]+\r", "", keys)) +
+      ggplot2::scale_y_continuous(name = gettextf("Mean of %s", jaspBase::decodeColNames(dep)), breaks = yBreaks, limits = range(yBreaks)) +
+      jaspGraphs::geom_rangeframe() +
+      jaspGraphs::themeJaspRaw() +
+      ggplot2::theme(strip.text = ggplot2::element_text(size = jaspGraphs::graphOptions("fontsize")))
+    plot$plotObject <- p
+  }
+}
+
+# With more factors than this, the interaction plots show only the pairs whose two-factor interaction is in the model
+.doeMaxFactorsAllInteractionPlots <- 6
+
+.doeAnalysisPlotInteractions <- function(jaspResults, dependent, dataset, options, continuousPredictors, discretePredictors, ready) {
+  if (!options[["interactionPlot"]])
+    return()
+  factors <- .doeMeansPlotFactors(continuousPredictors, discretePredictors)
+  for (dep in dependent) {
+    if (!is.null(jaspResults[[dep]][["interactionPlot"]]))
+      next
+    container <- createJaspContainer(title = gettext("Interaction Plots"))
+    container$dependOn(options = c("interactionPlot", .doeAnalysisBaseDependencies()))
+    container$position <- 11 # after the main effects plot (same position, created after it)
+    jaspResults[[dep]][["interactionPlot"]] <- container
+    if (!ready || is.null(jaspResults[[dep]][["doeResult"]]) || jaspResults[[dep]]$getError()) {
+      container[["plot"]] <- createJaspPlot(title = gettext("Interaction plot"))
+      next
+    }
+    if (length(factors) < 2) {
+      plot <- createJaspPlot(title = gettext("Interaction plot"))
+      container[["plot"]] <- plot
+      plot$setError(gettext("Interaction plots need at least two factors."))
+      next
+    }
+    runs  <- dataset[!is.na(dataset[[dep]]), , drop = FALSE]
+    pairs <- utils::combn(factors, 2, simplify = FALSE)
+    if (length(factors) > .doeMaxFactorsAllInteractionPlots) {
+      # all pairs would be too many plots: only those whose two-factor interaction is in the model
+      modelTerms <- attr(stats::terms(jaspResults[[dep]][["doeResult"]]$object[["regression"]][["formula"]]), "term.labels")
+      pairs      <- Filter(function(pair) any(vapply(strsplit(modelTerms, ":", fixed = TRUE), setequal, logical(1), y = pair)), pairs)
+      if (length(pairs) == 0) {
+        plot <- createJaspPlot(title = gettext("Interaction plot"))
+        container[["plot"]] <- plot
+        plot$setError(gettextf("With more than %1$d factors, interaction plots are shown only for the pairs of factors whose two-factor interaction is in the model, and the model has no two-factor interactions.",
+                               .doeMaxFactorsAllInteractionPlots))
+        next
+      }
+      container[["note"]] <- createJaspHtml(text = gettextf("With more than %1$d factors, only the pairs of factors whose two-factor interaction is in the model are shown.",
+                                                            .doeMaxFactorsAllInteractionPlots), elementType = "p")
+      container[["note"]]$position <- 0
+    }
+    means <- lapply(pairs, function(pair) .doeLevelMeans(runs[[dep]], runs[[pair[1]]], by = runs[[pair[2]]]))
+    # one y axis for all pairs, so that the plots can be compared
+    yBreaks <- jaspGraphs::getPrettyAxisBreaks(unlist(lapply(means, `[[`, "mean")))
+    for (i in seq_along(pairs)) {
+      pair      <- pairs[[i]]
+      traceName <- jaspBase::decodeColNames(pair[2])
+      plot <- createJaspPlot(title = paste(jaspBase::decodeColNames(pair[1]), "\u273B", traceName), width = 500, height = 350)
+      plot$position <- i
+      container[[paste(pair, collapse = "_")]] <- plot
+      plot$plotObject <- ggplot2::ggplot(data = means[[i]], mapping = ggplot2::aes(x = x, y = mean, group = by)) +
+        jaspGraphs::geom_line(mapping = ggplot2::aes(linetype = by)) +
+        jaspGraphs::geom_point(mapping = ggplot2::aes(fill = by)) +
+        ggplot2::scale_x_discrete(name = jaspBase::decodeColNames(pair[1])) +
+        ggplot2::scale_y_continuous(name = gettextf("Mean of %s", jaspBase::decodeColNames(dep)), breaks = yBreaks, limits = range(yBreaks)) +
+        jaspGraphs::scale_JASPfill_discrete(name = traceName) +
+        ggplot2::scale_linetype_discrete(name = traceName) +
+        jaspGraphs::geom_rangeframe() +
+        jaspGraphs::themeJaspRaw(legend.position = "right")
+    }
   }
 }
 

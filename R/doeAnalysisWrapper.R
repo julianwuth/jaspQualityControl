@@ -43,11 +43,15 @@
 #' }
 #' @param contourSurfacePlotVariables, The continuous factors to plot. At least two are needed. A plot is shown for each pair of factors.
 #' @param covariates, The columns corresponding to the covariates in the design. The difference between a covariate and a continuous factor is that the covariate will not be analysed for interaction effects and is excluded from effect plots.
+#' @param curvatureTest, Factorial designs only. Tests whether the mean response at the center runs differs from what the factorial runs predict, which indicates curvature: at least one factor has a quadratic effect, but the test cannot tell which (Montgomery, 2019, Design and Analysis of Experiments, 10th ed., ch. 6). Center runs have all continuous factors at the middle of their low and high levels (0 in coded units), at any level of the discrete factors and blocks; the other runs must have all continuous factors at their low or high level. An indicator of the center runs is added to the model; its sum of squares (1 df) is tested against the error mean square of the model with the indicator. The table lists the number and mean response of the factorial and center runs. The indicator is not part of the other results. To estimate the quadratic effects, add axial runs and analyse the design as a response surface design.
+#'    Defaults to \code{FALSE}.
 #' @param dependentFactorial, The measured outcome variables of the process under investigation. Each response is analysed separately.
 #' @param dependentResponseSurface, The measured outcome variables of the process under investigation. Each response is analysed separately.
 #' @param designType, Select the type of experimental design you want to analyse.
 #' - **Factorial design**: A factorial design is an experimental setup used to study the effects of multiple factors by varying them simultaneously. Each factor is tested at different levels and in different combinations with other factors. This design allows for the examination of both the main effects of each factor and the interactions between factors.
 #' - **Response surface design**: A response surface design is an experimental framework used to optimize and understand the relationships between several explanatory variables and one or more response variables. Besides main effects and interactions, it allows to estimate squared terms, which describe the curvature of the response. This gives a detailed map of the response landscape, which helps to find optimal conditions.
+#' @param effectsBarPlot, Show the effects of the model terms with their sign, as in the coefficients table: effect = 2 × coefficient in coded units, the change in the response when a term goes from its −1 to its +1 setting. Positive effects increase the response, negative effects decrease it. The terms are ordered by the size of their effect, as in the Pareto plot. Squared terms and terms of discrete factors with more than two levels have no effect and are not shown, nor are blocks and covariates. Also available for saturated models.
+#'    Defaults to \code{FALSE}.
 #' @param fixedFactorsFactorial, The columns corresponding to the discrete factors in the design.
 #' @param fixedFactorsResponseSurface, The columns corresponding to the discrete factors in the design.
 #' @param fourInOneResidualPlot, Show all of the above plots in a 2x2 matrix.
@@ -56,6 +60,10 @@
 #'    Defaults to \code{TRUE}.
 #' @param histogramBinWidthType, Select the method used to calculate the bin widths of the residual histogram, or specify a manual number of bins.
 #' @param histogramManualNumberOfBins, Number of bins when the bin width type is set to manual.
+#' @param interactionPlot, Show one plot for each pair of factors: the mean of the response at each level of the first factor (horizontal axis), with one line per level of the second factor. Lines that are not parallel indicate an interaction. All plots share the response axis. The means are computed from the data, not from the model; level combinations without runs are left out, and center runs show up as a separate level and line (often a single point). The levels are shown equally spaced, whatever their values. With more than 6 factors, only the pairs of factors whose two-factor interaction is in the model are shown.
+#'    Defaults to \code{FALSE}.
+#' @param mainEffectsPlot, Show the mean of the response at each level of each factor (each distinct value of a continuous factor), with one panel per factor on a common response axis. The dashed line is the mean of all runs. The means are computed from the data, not from the model, so center runs show up as a separate level. In unbalanced designs, the means of a factor also reflect the levels of the other factors. The levels are shown equally spaced, whatever their values (e.g., the axial runs of a central composite design).
+#'    Defaults to \code{FALSE}.
 #' @param modelTerms, Allows manually defining the main effects and interactions in the model.
 #' @param normalEffectsPlot, Show a normal probability plot of the standardized effects. The cutoff uses α = .05 independently of coefficient confidence intervals. For a saturated model (no error degrees of freedom) with orthogonal two-level effects of equal precision, the plot shows the effects with a reference line based on Lenth's (1989) approximate pseudo standard error, and effects larger than its margin of error are marked significant; other saturated models give an error.
 #'    Defaults to \code{FALSE}.
@@ -95,17 +103,20 @@
 #' @param squaredTerms, When analysing response surface designs, the continuous factors whose squared terms are included in the manually defined model.
 #' @param squaredTermsCoded, Deprecated: ANOVA tests always use coded units. This option is retained for compatibility with saved analyses and has no effect.
 #'    Defaults to \code{FALSE}.
-#' @param stepwiseMethodFactorial, Enter fits all specified terms. Backward, Forward and Stepwise select terms by AIC in coded units, independently of the coefficient display. Required linear terms are retained with squared terms. The reported tests and intervals do not account for model selection.
+#' @param stepwiseAlphaToRemove, Only used with the method Backward (p-value). Starting from the full model, each step removes the term with the largest p-value (partial F-test of the model with and without the term, in coded units), as long as that p-value is at least this alpha. The partial F-tests are used whatever sums of squares type the ANOVA table shows. A term is only removed when the model stays hierarchical: a main effect stays while an interaction or squared term that contains it is in the model, and lower-order interactions stay while a higher-order interaction contains them. Covariates can be removed; blocks always stay in the model. Terms whose columns are all aliased are removed before the selection. The full model needs degrees of freedom for error. The stepwise results table lists the removed terms with their p-values.
+#' @param stepwiseMethodFactorial, Enter fits all specified terms. Backward, Forward and Stepwise select terms by AIC in coded units, independently of the coefficient display. Required linear terms are retained with squared terms. Backward (p-value) removes terms by their p-value, see 'Alpha to remove' in the Model section. The reported tests and intervals do not account for model selection.
 #' \itemize{
 #'   \item \code{"enter"} (default) : All predictors are entered into the model simultaneously.
 #'   \item \code{"backward"}: Starting with the full model, predictors are removed sequentially based on AIC.
+#'   \item \code{"backwardPValue"}: Starting with the full model, the term with the largest p-value is removed, one at a time, as long as that p-value is at least the alpha to remove.
 #'   \item \code{"forward"}: Starting with the intercept-only model, predictors are entered sequentially based on AIC.
 #'   \item \code{"both"}: Starting with the intercept-only model, predictors are entered or removed sequentially based on AIC, combining both forward addition and backward elimination at each step.
 #' }
-#' @param stepwiseMethodResponseSurface, Enter fits all specified terms. Backward, Forward and Stepwise select terms by AIC in coded units, independently of the coefficient display. Required linear terms are retained with squared terms. The reported tests and intervals do not account for model selection.
+#' @param stepwiseMethodResponseSurface, Enter fits all specified terms. Backward, Forward and Stepwise select terms by AIC in coded units, independently of the coefficient display. Required linear terms are retained with squared terms. Backward (p-value) removes terms by their p-value, see 'Alpha to remove' in the Model section. The reported tests and intervals do not account for model selection.
 #' \itemize{
 #'   \item \code{"enter"} (default) : All predictors are entered into the model simultaneously.
 #'   \item \code{"backward"}: Starting with the full model, predictors are removed sequentially based on AIC.
+#'   \item \code{"backwardPValue"}: Starting with the full model, the term with the largest p-value is removed, one at a time, as long as that p-value is at least the alpha to remove.
 #'   \item \code{"forward"}: Starting with the intercept-only model, predictors are entered sequentially based on AIC.
 #'   \item \code{"both"}: Starting with the intercept-only model, predictors are entered or removed sequentially based on AIC, combining both forward addition and backward elimination at each step.
 #' }
@@ -140,15 +151,19 @@ doeAnalysis <- function(
           contourSurfacePlotType = "contourPlot",
           contourSurfacePlotVariables = list(types = list(), value = list()),
           covariates = list(types = list(), value = list()),
+          curvatureTest = FALSE,
           dependentFactorial = list(types = list(), value = list()),
           dependentResponseSurface = list(types = list(), value = list()),
           designType = "factorialDesign",
+          effectsBarPlot = FALSE,
           fixedFactorsFactorial = list(types = list(), value = list()),
           fixedFactorsResponseSurface = list(types = list(), value = list()),
           fourInOneResidualPlot = FALSE,
           highestOrder = TRUE,
           histogramBinWidthType = "sturges",
           histogramManualNumberOfBins = 30,
+          interactionPlot = FALSE,
+          mainEffectsPlot = FALSE,
           modelTerms = list(optionKey = "components", types = list(), value = list()),
           normalEffectsPlot = FALSE,
           optimizationIntervals = FALSE,
@@ -173,6 +188,7 @@ doeAnalysis <- function(
           rsmPredefinedTerms = "fullQuadratic",
           squaredTerms = list(types = list(), value = list()),
           squaredTermsCoded = FALSE,
+          stepwiseAlphaToRemove = 0.1,
           stepwiseMethodFactorial = "enter",
           stepwiseMethodResponseSurface = "enter",
           sumOfSquaresType = "type3",

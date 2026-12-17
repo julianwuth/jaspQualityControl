@@ -135,3 +135,162 @@ test_that("A contour plot with only one variable selected shows an empty plot wi
   expect_identical(plots[[1]][["title"]], "Contour plot")
   expect_identical(plots[[1]][["status"]], "complete")
 })
+
+#### Bar chart of effects ####
+# 2^(3-1) design (x3 = x1 * x2), saturated main effects model: coefficients 28.75, 5.25, -2.75 and -1.25, so the
+# effects (2 x coefficient) are 10.5, -5.5 and -2.5.
+halfFraction <- data.frame(x1 = c(-1, 1, -1, 1), x2 = c(-1, 1, 1, -1), x3 = c(1, 1, -1, -1), y = c(25, 30, 22, 38))
+
+test_that("2^(3-1) design: the bar chart shows the signed effects, largest on top", {
+  options <- doeOptions("factorial", response = "y", continuous = c("x1", "x2", "x3"))
+  options$highestOrder   <- TRUE
+  options$order          <- 1
+  options$tableAlias     <- FALSE
+  options$effectsBarPlot <- TRUE
+  set.seed(123)
+  results      <- doeRun(halfFraction, options, view = FALSE)
+  coefficients <- results[["results"]][["y"]][["collection"]][["y_tableCoefficients"]][["data"]]
+  expect_equal(vapply(coefficients, function(row) row[["coef"]], numeric(1)), c(28.75, 5.25, -2.75, -1.25))
+  expect_equal(unname(stats::coef(stats::lm(y ~ x1 + x2 + x3, halfFraction))), c(28.75, 5.25, -2.75, -1.25))
+
+  plotElement <- results[["results"]][["y"]][["collection"]][["y_effectsBarPlot"]]
+  expect_identical(plotElement[["status"]], "complete")
+  plot <- plotObject(results, plotElement)
+  bars <- ggplot2::layer_data(plot, 1)
+  # coord_flip: bar position on x (1 = bottom), effect on y
+  expect_equal(bars[order(bars$x), "y"], c(-2.5, -5.5, 10.5))
+  expect_identical(ggplot2::layer_scales(plot)$x$labels, c("x3", "x2", "x1"))
+  jaspTools::expect_equal_plots(plot, "half-fraction-effects-bar-chart")
+})
+
+test_that("The bar chart of effects gives an error for a model without effects", {
+  # a discrete factor with three levels has no effect (no -1/+1 setting)
+  data    <- data.frame(M = rep(c("a", "b", "c"), each = 3), Y = c(10, 11, 12, 14, 15, 13, 9, 8, 10))
+  options <- doeOptions("factorial", response = "Y", discrete = "M")
+  options$highestOrder   <- TRUE
+  options$order          <- 1
+  options$effectsBarPlot <- TRUE
+  results     <- doeRun(data, options, view = FALSE)
+  plotElement <- results[["results"]][["Y"]][["collection"]][["Y_effectsBarPlot"]]
+  expect_identical(plotElement[["status"]], "error")
+  expect_match(plotElement[["error"]][["errorMessage"]], "There are no effects to plot", fixed = TRUE)
+})
+
+#### Main effects and interaction plots ####
+screeningData <- data.frame(
+  x1 = c(-1, 1, -1, 1, 1, 1, 1, -1, 1, 1, -1, -1, -1, -1, 1, -1),
+  x2 = c(1, 1, 1, -1, -1, -1, -1, -1, 1, 1, 1, -1, 1, -1, 1, -1),
+  x3 = c(1, 1, -1, 1, -1, -1, 1, 1, -1, -1, 1, -1, -1, 1, 1, -1),
+  x4 = c(1, 1, -1, 1, 1, -1, -1, -1, -1, 1, -1, -1, 1, 1, -1, 1),
+  x5 = c(-1, 1, 1, -1, 1, 1, -1, 1, -1, -1, -1, -1, 1, 1, 1, -1),
+  x6 = c(-1, 1, 1, -1, -1, 1, 1, -1, -1, 1, 1, -1, -1, 1, -1, 1),
+  y  = c(268.6630, 353.6722, 301.0794, 401.2023, 430.3320, 428.3325, 405.3607, 321.4936, 374.1001, 382.1041,
+         268.5816, 346.7965, 299.3461, 316.9220, 347.8133, 348.1249)
+)
+screeningOptions <- function() {
+  options <- doeOptions("factorial", response = "y", continuous = paste0("x", 1:6))
+  options$highestOrder    <- TRUE
+  options$order           <- 1
+  options$mainEffectsPlot <- TRUE
+  options$interactionPlot <- TRUE
+  options
+}
+set.seed(123)
+screeningResults <- doeRun(screeningData, screeningOptions(), view = FALSE)
+
+test_that("2^(6-2) screening design: the main effects plot shows the mean response per factor level", {
+  plotElement <- screeningResults[["results"]][["y"]][["collection"]][["y_mainEffectsPlot"]]
+  expect_identical(plotElement[["status"]], "complete")
+  plot   <- plotObject(screeningResults, plotElement)
+  points <- plot$data
+  for (factor in paste0("x", 1:6)) {
+    shown <- points[points$factor == factor, ]
+    expect_equal(shown$mean, unname(as.vector(tapply(screeningData$y, screeningData[[factor]], mean))), label = factor)
+  }
+  # the difference of the two means of a factor is its effect (2 x coefficient) in this orthogonal design
+  x1 <- points[points$factor == "x1", "mean"]
+  expect_equal(diff(x1), 2 * 40.7443813, tolerance = 1e-8)
+  expect_equal(unique(ggplot2::layer_data(plot, 1)$yintercept), mean(screeningData$y))
+  jaspTools::expect_equal_plots(plot, "screening-main-effects")
+})
+
+test_that("2^(6-2) screening design: one interaction plot per pair of factors with the cell means", {
+  container <- screeningResults[["results"]][["y"]][["collection"]][["y_interactionPlot"]][["collection"]]
+  expect_length(container, choose(6, 2))
+  plotElement <- container[["y_interactionPlot_x1_x2"]]
+  expect_identical(plotElement[["title"]], "x1 \u273B x2")
+  plot  <- plotObject(screeningResults, plotElement)
+  cells <- stats::aggregate(y ~ x1 + x2, screeningData, mean)
+  shown <- plot$data
+  expect_equal(shown$mean, cells$y[order(cells$x1, cells$x2)])
+  expect_identical(as.character(shown$x), c("-1", "-1", "1", "1"))
+  expect_identical(as.character(shown$by), c("-1", "1", "-1", "1"))
+  jaspTools::expect_equal_plots(plot, "screening-interaction-x1-x2")
+})
+
+test_that("Interaction plots need two factors", {
+  options <- doeSet(screeningOptions(), continuous = "x1")
+  results <- doeRun(screeningData, options, view = FALSE)
+  plots   <- results[["results"]][["y"]][["collection"]][["y_interactionPlot"]][["collection"]]
+  expect_length(plots, 1)
+  expect_identical(plots[[1]][["status"]], "error")
+  expect_match(plots[[1]][["error"]][["errorMessage"]], "need at least two factors", fixed = TRUE)
+})
+
+test_that("Means plots keep close continuous levels apart", {
+  # 101325 and 101330 agree in 4 significant digits; they must stay two levels with their own means
+  data    <- expand.grid(P = c(101325, 101330), Temp = c(20, 30), rep = 1:2)
+  data$Y  <- c(10, 14, 11, 16, 10.4, 13.6, 11.2, 15.8)
+  options <- doeOptions("factorial", response = "Y", continuous = c("P", "Temp"))
+  options$highestOrder    <- TRUE
+  options$order           <- 2
+  options$mainEffectsPlot <- TRUE
+  options$interactionPlot <- TRUE
+  results <- doeRun(data[c("P", "Temp", "Y")], options, view = FALSE)
+
+  mainEffects <- plotObject(results, results[["results"]][["Y"]][["collection"]][["Y_mainEffectsPlot"]])$data
+  shownP      <- mainEffects[mainEffects$factor == "P", ]
+  expect_identical(sub("^[0-9]+\r", "", as.character(shownP$key)), c("101325", "101330"))
+  expect_equal(shownP$mean, unname(as.vector(tapply(data$Y, data$P, mean))))
+
+  interaction <- plotObject(results, results[["results"]][["Y"]][["collection"]][["Y_interactionPlot"]][["collection"]][["Y_interactionPlot_P_Temp"]])$data
+  expect_identical(levels(interaction$x), c("101325", "101330"))
+  cells <- stats::aggregate(Y ~ P + Temp, data, mean)
+  expect_equal(interaction$mean, cells$Y[order(cells$P, cells$Temp)])
+
+  means <- jaspQualityControl:::.doeLevelMeans(c(1, 2, 3, 4), c(1.00001, 1.00002, 1.00001, 1.00002))
+  expect_identical(as.character(means$x), c("1.00001", "1.00002"))
+  expect_equal(means$mean, c(2, 3))
+})
+
+#### Interaction plots with more than six factors ####
+# full 2^7 factorial: with more than six factors only the pairs whose interaction is in the model are drawn
+sevenFactors <- expand.grid(rep(list(c(-1, 1)), 7))
+names(sevenFactors) <- paste0("x", 1:7)
+set.seed(4)
+sevenFactors$y <- 50 + 3 * sevenFactors$x1 + 2 * sevenFactors$x1 * sevenFactors$x2 + stats::rnorm(nrow(sevenFactors))
+sevenFactorOptions <- function(interactions) {
+  options <- doeOptions("factorial", response = "y", continuous = paste0("x", 1:7))
+  options$highestOrder    <- FALSE
+  options$modelTerms      <- c(lapply(paste0("x", 1:7), function(factor) list(components = factor)),
+                               lapply(interactions, function(pair) list(components = pair)))
+  options$interactionPlot <- TRUE
+  options
+}
+
+test_that("Seven factors: interaction plots only for the two-factor interactions in the model", {
+  results   <- doeRun(sevenFactors, sevenFactorOptions(list(c("x1", "x2"), c("x3", "x5"))), view = FALSE)
+  container <- results[["results"]][["y"]][["collection"]][["y_interactionPlot"]][["collection"]]
+  plots     <- Filter(function(element) !is.null(element[["title"]]) && grepl("\u273B", element[["title"]], fixed = TRUE), container)
+  expect_setequal(names(plots), c("y_interactionPlot_x1_x2", "y_interactionPlot_x3_x5"))
+  expect_match(container[["y_interactionPlot_note"]][["text"]], "only the pairs of factors whose two-factor interaction is in the model", fixed = TRUE)
+  expect_identical(container[["y_interactionPlot_x1_x2"]][["status"]], "complete")
+})
+
+test_that("Seven factors without interactions in the model: a message instead of interaction plots", {
+  results   <- doeRun(sevenFactors, sevenFactorOptions(list()), view = FALSE)
+  container <- results[["results"]][["y"]][["collection"]][["y_interactionPlot"]][["collection"]]
+  expect_length(container, 1)
+  expect_identical(container[[1]][["status"]], "error")
+  expect_match(container[[1]][["error"]][["errorMessage"]], "the model has no two-factor interactions", fixed = TRUE)
+})

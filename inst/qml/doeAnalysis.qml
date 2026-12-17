@@ -21,7 +21,7 @@ Form
 				+ "- **" + qsTr("Single terms") + "**: " + qsTr("Test of one term (listed below its group), adjusted according to the selected sums of squares type.") + "\n"
 				+ "- **" + qsTr("Block") + "**: " + qsTr("Test of the differences between blocks.") + "\n"
 				+ "- **" + qsTr("Error") + "**: " + qsTr("Variation the model does not explain. Its mean square estimates the noise variance if the model is adequate and is the denominator of model and term F-tests. The lack-of-fit test uses the Pure error mean square instead.") + "\n"
-				+ "- **" + qsTr("Lack of fit, Pure error") + "**: " + qsTr("Shown below Error when the design has replicated runs, e.g. center points. Pure error is the variation between replicates. Lack of fit tests departures from the fitted form over the retained predictors; its denominator is the Pure error mean square. Runs differing only in omitted predictors are treated as replicates, assuming those predictors have no effect. Center-point curvature is not modeled automatically. In multifactor designs, center points do not identify the separate quadratic effects.") + "\n"
+				+ "- **" + qsTr("Lack of fit, Pure error") + "**: " + qsTr("Shown below Error when the design has replicated runs, e.g. center points. Pure error is the variation between replicates. Lack of fit tests departures from the fitted form over the retained predictors; its denominator is the Pure error mean square. Runs differing only in omitted predictors are treated as replicates, assuming those predictors have no effect. Center-point curvature is not modeled automatically; in factorial designs it can be tested with the center-point curvature test. In multifactor designs, center points do not identify the separate quadratic effects.") + "\n"
 				+ "- **" + qsTr("Total") + "**: " + qsTr("Total variation of the response around its mean, with df equal to the number of runs minus 1. Model plus Error equals Total.") + "\n\n"
 				+ qsTr("With type I sums of squares, and in balanced (orthogonal) designs, the term rows add up to their group row, and the group rows and Block add up to Model. With type II or III sums of squares in unbalanced designs this is generally not the case: when terms are correlated, part of the variation can be explained by several terms, and this shared part is not attributed to any single term.") + "\n\n"
 				+ "---\n"
@@ -74,12 +74,14 @@ Form
 		
 		DropDown
 		{
+			id: stepwiseMethodFactorial
 			name: "stepwiseMethodFactorial"
 			label: qsTr("Method")
-			info: qsTr("Enter fits all specified terms. Backward, Forward and Stepwise select terms by AIC in coded units, independently of the coefficient display. Required linear terms are retained with squared terms. The reported tests and intervals do not account for model selection.")
+			info: qsTr("Enter fits all specified terms. Backward, Forward and Stepwise select terms by AIC in coded units, independently of the coefficient display. Required linear terms are retained with squared terms. Backward (p-value) removes terms by their p-value, see 'Alpha to remove' in the Model section. The reported tests and intervals do not account for model selection.")
 			values: [
 				{ label: qsTr("Enter"),	info: qsTr("All predictors are entered into the model simultaneously.")	,value: "enter"},
 				{ label: qsTr("Backward"), info: qsTr("Starting with the full model, predictors are removed sequentially based on AIC."), value: "backward"},
+				{ label: qsTr("Backward (p-value)"), info: qsTr("Starting with the full model, the term with the largest p-value is removed, one at a time, as long as that p-value is at least the alpha to remove."), value: "backwardPValue"},
 				{ label: qsTr("Forward"), info: qsTr("Starting with the intercept-only model, predictors are entered sequentially based on AIC.")	, value: "forward"},	
 				{ label: qsTr("Stepwise"), info: qsTr("Starting with the intercept-only model, predictors are entered or removed sequentially based on AIC, combining both forward addition and backward elimination at each step.")	, value: "both"}		
 			]
@@ -147,12 +149,14 @@ Form
 		
 		DropDown
 		{
+			id: stepwiseMethodResponseSurface
 			name: "stepwiseMethodResponseSurface"
 			label: qsTr("Method")
-			info: qsTr("Enter fits all specified terms. Backward, Forward and Stepwise select terms by AIC in coded units, independently of the coefficient display. Required linear terms are retained with squared terms. The reported tests and intervals do not account for model selection.")
+			info: qsTr("Enter fits all specified terms. Backward, Forward and Stepwise select terms by AIC in coded units, independently of the coefficient display. Required linear terms are retained with squared terms. Backward (p-value) removes terms by their p-value, see 'Alpha to remove' in the Model section. The reported tests and intervals do not account for model selection.")
 			values: [
 				{ label: qsTr("Enter"),	info: qsTr("All predictors are entered into the model simultaneously.")	,value: "enter"},
 				{ label: qsTr("Backward"), info: qsTr("Starting with the full model, predictors are removed sequentially based on AIC."), value: "backward"},
+				{ label: qsTr("Backward (p-value)"), info: qsTr("Starting with the full model, the term with the largest p-value is removed, one at a time, as long as that p-value is at least the alpha to remove."), value: "backwardPValue"},
 				{ label: qsTr("Forward"), info: qsTr("Starting with the intercept-only model, predictors are entered sequentially based on AIC.")	, value: "forward"},
 				{ label: qsTr("Stepwise"), info: qsTr("Starting with the intercept-only model, predictors are entered or removed sequentially based on AIC, combining both forward addition and backward elimination at each step.")	, value: "both"}		
 			]
@@ -322,6 +326,14 @@ Form
 					info:							qsTr("Confidence level of the intervals.")
 				}
 			}
+
+			CheckBox
+			{
+				name:								"curvatureTest"
+				label:								qsTr("Center-point curvature test")
+				info:								qsTr("Factorial designs only. Tests whether the mean response at the center runs differs from what the factorial runs predict, which indicates curvature: at least one factor has a quadratic effect, but the test cannot tell which (Montgomery, 2019, Design and Analysis of Experiments, 10th ed., ch. 6). Center runs have all continuous factors at the middle of their low and high levels (0 in coded units), at any level of the discrete factors and blocks; the other runs must have all continuous factors at their low or high level. An indicator of the center runs is added to the model; its sum of squares (1 df) is tested against the error mean square of the model with the indicator. The table lists the number and mean response of the factorial and center runs. The indicator is not part of the other results. To estimate the quadratic effects, add axial runs and analyse the design as a response surface design.")
+				visible:							designType.currentValue == "factorialDesign"
+			}
 		}
 	}
 
@@ -426,6 +438,18 @@ Form
 			}
 
 		}
+
+		DoubleField
+		{
+			name:									"stepwiseAlphaToRemove"
+			label:									qsTr("Alpha to remove")
+			info:									qsTr("Only used with the method Backward (p-value). Starting from the full model, each step removes the term with the largest p-value (partial F-test of the model with and without the term, in coded units), as long as that p-value is at least this alpha. The partial F-tests are used whatever sums of squares type the ANOVA table shows. A term is only removed when the model stays hierarchical: a main effect stays while an interaction or squared term that contains it is in the model, and lower-order interactions stay while a higher-order interaction contains them. Covariates can be removed; blocks always stay in the model. Terms whose columns are all aliased are removed before the selection. The full model needs degrees of freedom for error. The stepwise results table lists the removed terms with their p-values.")
+			defaultValue:							0.1
+			min:									0.001
+			max:									1
+			decimals:								3
+			enabled:								(designType.currentValue == "factorialDesign" ? stepwiseMethodFactorial.currentValue : stepwiseMethodResponseSurface.currentValue) == "backwardPValue"
+		}
 	}
 
 		Section
@@ -489,6 +513,27 @@ Form
 				name:									"normalEffectsPlot"
 				label:									qsTr("Normal plot of effects")
 				info:									qsTr("Show a normal probability plot of the standardized effects. The cutoff uses α = .05 independently of coefficient confidence intervals. For a saturated model (no error degrees of freedom) with orthogonal two-level effects of equal precision, the plot shows the effects with a reference line based on Lenth's (1989) approximate pseudo standard error, and effects larger than its margin of error are marked significant; other saturated models give an error.")
+			}
+
+			CheckBox
+			{
+				name:									"effectsBarPlot"
+				label:									qsTr("Bar chart of effects")
+				info:									qsTr("Show the effects of the model terms with their sign, as in the coefficients table: effect = 2 × coefficient in coded units, the change in the response when a term goes from its −1 to its +1 setting. Positive effects increase the response, negative effects decrease it. The terms are ordered by the size of their effect, as in the Pareto plot. Squared terms and terms of discrete factors with more than two levels have no effect and are not shown, nor are blocks and covariates. Also available for saturated models.")
+			}
+
+			CheckBox
+			{
+				name:									"mainEffectsPlot"
+				label:									qsTr("Main effects plot")
+				info:									qsTr("Show the mean of the response at each level of each factor (each distinct value of a continuous factor), with one panel per factor on a common response axis. The dashed line is the mean of all runs. The means are computed from the data, not from the model, so center runs show up as a separate level. In unbalanced designs, the means of a factor also reflect the levels of the other factors. The levels are shown equally spaced, whatever their values (e.g., the axial runs of a central composite design).")
+			}
+
+			CheckBox
+			{
+				name:									"interactionPlot"
+				label:									qsTr("Interaction plots")
+				info:									qsTr("Show one plot for each pair of factors: the mean of the response at each level of the first factor (horizontal axis), with one line per level of the second factor. Lines that are not parallel indicate an interaction. All plots share the response axis. The means are computed from the data, not from the model; level combinations without runs are left out, and center runs show up as a separate level and line (often a single point). The levels are shown equally spaced, whatever their values. With more than 6 factors, only the pairs of factors whose two-factor interaction is in the model are shown.")
 			}
 		}
 
