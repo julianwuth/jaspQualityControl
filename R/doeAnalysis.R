@@ -1319,17 +1319,19 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
 # (breaks beyond it would widen the axis of the interactive plot) and few enough for their labels to fit next to each other
 # in the width of the panel (pixels; about 0.55 font size per character, one character of space between labels)
 .doeFittingAxisBreaks <- function(x, width) {
+  limits <- range(x, na.rm = TRUE)
+  eps    <- 1e-10 * diff(limits) # pretty() values at the ends of the range can be off by rounding
   breaks <- NULL
   for (n in 4:2) {
-    candidate <- pretty(x, n = n)
-    candidate <- candidate[candidate >= min(x) & candidate <= max(x)]
+    candidate <- pretty(limits, n = n)
+    candidate <- candidate[candidate >= limits[1] - eps & candidate <= limits[2] + eps]
     if (length(candidate) < 2)
       next
     breaks <- candidate
     if (sum(nchar(format(breaks, trim = TRUE)) + 1) * 0.55 * jaspGraphs::graphOptions("fontsize") <= width)
       break
   }
-  if (is.null(breaks)) range(x) else breaks
+  if (is.null(breaks)) unique(limits) else breaks
 }
 
 .doeResponseOptimizerPredictionTable <- function(jaspResults, options, dataset, continuousPredictors, discretePredictors, blocks, covariates, readyModelPresent) {

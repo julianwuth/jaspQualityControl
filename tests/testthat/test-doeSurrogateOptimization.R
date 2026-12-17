@@ -583,7 +583,12 @@ test_that("Infeasible region: a constraint that is active at the held values giv
   first  <- result[result$violated == "x3 <= 2", ]
   expect_equal(range(first$x), c(0, 4))
   expect_equal(range(first$y), c(0, 4))
-  expect_null(polygons(constraints[c("A", "b", "labels")], list(axes = 1:2, held = 3L, values = c(NA, NA, 1)), c(0, 1), c(0, 1), tolerance = 1e-7))
+  expect_null(polygons(constraints, list(axes = 1:2, held = 3L, values = c(NA, NA, 1)), c(0, 1), c(0, 1), tolerance = 1e-7))
+  # a constraint entered twice gives one polygon
+  twice <- list(A = constraints$A[c(2, 2), ], b = constraints$b[c(2, 2)], labels = constraints$labels[c(2, 2)])
+  once  <- list(A = constraints$A[2, , drop = FALSE], b = constraints$b[2], labels = constraints$labels[2])
+  axes$values[3] <- 1
+  expect_identical(polygons(twice, axes, c(0, 4), c(0, 4), tolerance = 1e-7), polygons(once, axes, c(0, 4), c(0, 4), tolerance = 1e-7))
 })
 
 test_that("Interactive plots: one legend entry per type of point, titled dashboard panels", {

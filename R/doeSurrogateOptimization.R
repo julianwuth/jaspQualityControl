@@ -1175,7 +1175,7 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   v <- axes[["axes"]][2]
   corners  <- cbind(x = xRange[c(1, 2, 2, 1)], y = yRange[c(1, 1, 2, 2)])
   polygons <- list()
-  for (i in seq_len(nrow(constraints[["A"]]))) {
+  for (i in which(!duplicated(constraints[["labels"]]))) { # a constraint entered twice is drawn once
     a   <- constraints[["A"]][i, ]
     rhs <- constraints[["b"]][i] - sum(a[axes[["held"]]] * axes[["values"]][axes[["held"]]])
     excess  <- as.numeric(corners %*% a[c(h, v)] - rhs) - tolerance # > 0: violated
