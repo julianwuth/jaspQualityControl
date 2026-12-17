@@ -405,8 +405,10 @@ Form
 				}
 			}
 
-			function getRowHeaderText(headerText, rowIndex) { return designData !== undefined ? designData[					    selectedDesign2.designDataColumns * rowIndex] : ""; }
-			function getDefaultValue(columnIndex, rowIndex) { return designData !== undefined ? designData[columnIndex + 1 +	selectedDesign2.designDataColumns * rowIndex] : ""; }
+			// "" for the cells of rows that the table drops when the number of designs shrinks (they are still drawn once)
+			function designCell(index)						{ const value = designData !== undefined ? designData[index] : undefined; return value === undefined ? "" : value; }
+			function getRowHeaderText(headerText, rowIndex) { return designCell(selectedDesign2.designDataColumns * rowIndex); }
+			function getDefaultValue(columnIndex, rowIndex) { return designCell(columnIndex + 1 + selectedDesign2.designDataColumns * rowIndex); }
 
 		}
 
