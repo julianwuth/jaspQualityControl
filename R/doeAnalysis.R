@@ -2812,8 +2812,8 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
 
 .doeAnalysisAnovaTable <- function(jaspResults, dependent, options, ready, coded) {
   for (dep in dependent) {
-    if (!is.null(jaspResults[["tableAnova"]])) {
-      return()
+    if (!is.null(jaspResults[[dep]][["tableAnova"]])) {
+      next
     }
 
     tb <- createJaspTable(gettext("Analysis of Variance"))
@@ -2983,7 +2983,7 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     codedString <- ifelse(options[["codeFactors"]], gettext("Coded"), gettext("Uncoded"))
     tb <- createJaspTable(gettextf("Regression equation in %s Units", codedString))
     tb$addColumnInfo(name = "formula", title = "", type = "string")
-    tb$dependOn(options = c("tableAlias", .doeAnalysisBaseDependencies()))
+    tb$dependOn(options = c("tableEquation", "tableAlias", .doeAnalysisBaseDependencies()))
     tb$position <- 4
     jaspResults[[dep]][["tableEquation"]] <- tb
     if (!ready || is.null(jaspResults[[dep]][["doeResult"]]) || jaspResults[[dep]]$getError()) {

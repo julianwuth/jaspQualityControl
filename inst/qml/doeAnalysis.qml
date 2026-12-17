@@ -252,9 +252,10 @@ Form
 					rowComponent: RowLayout
 					{
 						// Blocks and discrete factors with more than two levels are not rescaled to -1/1 (the latter keep their
-						// sum-to-zero contrasts), so they have no low/high level; the R code ignores their lowValue/highValue
+						// sum-to-zero contrasts), so they have no low/high level; the R code ignores their lowValue/highValue.
+						// rowVariableLevels is still null while the row is being created
 						property var	blocks:		designType.currentValue == "factorialDesign" ? blocksFactorial : blocksResponseSurface
-						property bool	hasLowHigh:	rowType === "scale" || (!blocks.columnsNames.includes(rowValue) && rowVariableLevels.levels.length <= 2)
+						property bool	hasLowHigh:	rowType === "scale" || (!blocks.columnsNames.includes(rowValue) && rowVariableLevels !== null && rowVariableLevels.levels.length <= 2)
 
 						// Hidden helper to read the levels of this row's variable; isBound: false keeps it out of the options
 						DropDown { id: rowVariableLevels; name: "rowVariableLevels"; isBound: false; visible: false; values: [rowValue] }
