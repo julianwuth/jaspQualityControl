@@ -29,7 +29,7 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
   ready <- (selectedRow != -1L && (selectedRow + 1) <= maximumRow ) | # check if a row is selected, and if that row is possible (workaround for previously selected row that is now impossible getting stuck)
     options[["factorialType"]] == "generalFullFactorial" # If the design type is general full factorial no need to select a design
 
-  .doeFactorialDesignSummaryTable(jaspResults, options)
+  summaryTableCreated <- .doeFactorialDesignSummaryTable(jaspResults, options)
   if (ready && is.null(.doeFactorialDesignError(options))) {
     error <- try({
       design <- .doeFactorialGenerateDesign(jaspResults, options)
@@ -49,9 +49,15 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
 
     .doeFactorialGenerateDesignTable(jaspResults, options, design)
 
+    if (is.null(design)) # specified generator type without generators
+      return()
     factorNames <- .doeRsmCategorical2df(options[["categoricalVariables"]])[["name"]]
     # a file that cannot be written (e.g. a folder JASP may not write to) must not stop the analysis
-    .doeWorksheetExport(options, design[["display"]], factorNames, 2L + seq_along(factorNames))
+    exported <- .doeWorksheetExport(options, design[["display"]], factorNames, 2L + seq_along(factorNames))
+    # the summary table depends on the export options, so it is new whenever they change
+    summaryTable <- jaspResults[["doeFactorialDesignSummaryTable"]]
+    if (summaryTableCreated && !summaryTable$getError())
+      .doeWorksheetExportFootnote(summaryTable, options, exported)
   }
 }
 
@@ -135,9 +141,10 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
   ))
 }
 
-.doeFactorialDesignSummaryTable <- function(jaspResults, options, ready) {
+# Returns whether the table was created in this run (TRUE) or kept from an earlier run (FALSE)
+.doeFactorialDesignSummaryTable <- function(jaspResults, options) {
   if (!is.null(jaspResults[["doeFactorialDesignSummaryTable"]])) {
-    return()
+    return(FALSE)
   }
   twoLevelDesign <- options[["factorialType"]] != "generalFullFactorial"
   tb <- createJaspTable(title = gettext("Design Summary"), position = 1L)
@@ -160,12 +167,12 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
   designSpec <- .doeFactorialGetSelectedDesign(jaspResults, options)
   if (options[["factorialType"]] != "generalFullFactorial" && length(designSpec) == 0L) { # user did not select a design
     tb$addFootnote(gettext("Please select a row in the design table."))
-    return()
+    return(TRUE)
   }
   designError <- .doeFactorialDesignError(options)
   if (!is.null(designError)) {
     tb$setError(designError)
-    return()
+    return(TRUE)
   }
   tb[["replications"]] <- designSpec[["replications"]]
   tb[["repetitions"]] <- designSpec[["repetitions"]]
@@ -190,18 +197,13 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
   }
   if (!is.na(runs) && runs > 1e+05) {
     tb$setError(gettext("Cannote create designs with more than 100000 total runs."))
-    return()
+    return(TRUE)
   }
   if (!options[["displayDesign"]]) {
     tb$addFootnote(gettext("Click 'Display design' to show the design."))
   }
-  if (options[["exportDesignFile"]] != "") {
-    if (!options[["actualExporter"]]) {
-      tb$addFootnote(gettext("The design is not exported until 'Export design' is checked."))
-    } else {
-      tb$addFootnote(gettextf("The design is exported as '%1$s'.", basename(options[["exportDesignFile"]])))
-    }
-  }
+  # the export footnote is added once the design is written (or could not be written)
+  return(TRUE)
 }
 
 # A selected design that cannot be generated, or NULL: a two-level design table row with fewer runs than the factors need

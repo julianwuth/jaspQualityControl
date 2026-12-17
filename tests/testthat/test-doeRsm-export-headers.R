@@ -58,3 +58,54 @@ test_that("CCD and Box-Behnken worksheets use displayed factor names", {
     }
   }
 })
+
+rsmExportOptions <- function(exportDesignFile, displayDesign = TRUE) {
+  opts <- analysisOptions("doeResponseSurfaceMethodology")
+  opts$numberOfContinuous <- 2L
+  opts$continuousVariables <- list(
+    list(levels = paste("Row", 0:1), name = "data 1", values = c("Temperature", "Pressure")),
+    list(levels = paste("Row", 0:1), name = "data 2", values = rep(-1, 2)),
+    list(levels = paste("Row", 0:1), name = "data 3", values = rep(1, 2)))
+  opts$numberOfCategorical <- 0L
+  opts$categoricalVariables <- list(list(levels = list(), name = "data 1", values = list()),
+                                    list(levels = list(), name = "data 2", values = list()),
+                                    list(levels = list(), name = "data 3", values = list()))
+  opts$designType <- "centralCompositeDesign"
+  opts$selectedRow <- 0L
+  opts$displayDesign <- displayDesign
+  opts$runOrder <- "runOrderStandard"
+  opts$actualExporter <- TRUE
+  opts$exportDesignFile <- exportDesignFile
+  return(opts)
+}
+
+rsmSummaryFootnotes <- function(result) {
+  vapply(result$results$doeRsmDesignSummaryTable$footnotes, `[[`, character(1), "text")
+}
+
+test_that("The design summary says whether the response-surface worksheet was written", {
+  file <- tempfile(fileext = ".csv")
+  on.exit(unlink(file))
+  result <- runAnalysis("doeResponseSurfaceMethodology", "debug.csv", rsmExportOptions(file), view = FALSE, quiet = TRUE)
+  expect_identical(result$status, "complete")
+  expect_true(file.exists(file))
+  expect_true(gettextf("The design is exported as '%1$s'.", basename(file)) %in% rsmSummaryFootnotes(result))
+
+  unwritable <- file.path(tempfile(), "design.csv") # the folder does not exist
+  result <- runAnalysis("doeResponseSurfaceMethodology", "debug.csv", rsmExportOptions(unwritable), view = FALSE, quiet = TRUE)
+  expect_identical(result$status, "complete")
+  expect_false(file.exists(unwritable))
+  footnotes <- rsmSummaryFootnotes(result)
+  expect_true(any(grepl("could not be written", footnotes, fixed = TRUE)))
+  expect_false(any(grepl("is exported as", footnotes, fixed = TRUE)))
+  expect_gt(length(result$results$designTable$data), 0)
+})
+
+test_that("The response-surface worksheet is also exported when the design is not displayed", {
+  file <- tempfile(fileext = ".csv")
+  on.exit(unlink(file))
+  result <- runAnalysis("doeResponseSurfaceMethodology", "debug.csv", rsmExportOptions(file, displayDesign = FALSE), view = FALSE, quiet = TRUE)
+  expect_identical(result$status, "complete")
+  expect_null(result$results$designTable)
+  expect_equal(nrow(read.csv(file)), 13) # 4 cube, 4 axial and 5 centre points
+})

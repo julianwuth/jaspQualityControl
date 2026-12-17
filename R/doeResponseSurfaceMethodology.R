@@ -20,15 +20,16 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
 
   ready <- options[["selectedRow"]] != -1L && !(options[["designType"]] == "boxBehnkenDesign" && options[["selectedRow"]] > 0) # simple way of stopping box behnken design from crashing if select row is still > 0 from previous CCD selection
 
-  if (ready)
-    .doeRsmDesignSummaryTable(jaspResults, options)
+  summaryTableCreated <- if (ready) .doeRsmDesignSummaryTable(jaspResults, options) else FALSE
 
   # a row index left over from a design table with more rows (e.g. after lowering the number of factors) selects no design
-  if (ready && !jaspResults$getError() && options[["displayDesign"]] && is.null(.doeRsmDesignError(options)) &&
+  if (ready && !jaspResults$getError() && is.null(.doeRsmDesignError(options)) &&
       length(.doeGetSelectedDesign(options)) != 0L) {
 
+    # the design is also exported when it is not displayed
     design <- .doeRsmGenerateDesign(options, jaspResults)
-    .doeRsmGenerateDesignTable(jaspResults, options, design)
+    if (options[["displayDesign"]])
+      .doeRsmGenerateDesignTable(jaspResults, options, design)
 
     # export with the entered factor names: continuous factors follow the run order columns, discrete factors are last
     nContinuous <- options[["numberOfContinuous"]]
@@ -39,15 +40,19 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
     factorNames <- c(continuousNames, categoricalNames)
     factorIndices <- c(2L + seq_len(nContinuous), ncol(design) - nCategorical + seq_len(nCategorical))
     # a file that cannot be written (e.g. a folder JASP may not write to) must not stop the analysis
-    .doeWorksheetExport(options, design, factorNames, factorIndices)
+    exported <- .doeWorksheetExport(options, design, factorNames, factorIndices)
+    # the summary table depends on the export options, so it is new whenever they change
+    if (summaryTableCreated)
+      .doeWorksheetExportFootnote(jaspResults[["doeRsmDesignSummaryTable"]], options, exported)
   }
 
 }
 
+# Returns whether the table was created in this run (TRUE) or kept from an earlier run (FALSE)
 .doeRsmDesignSummaryTable <- function(jaspResults, options) {
 
   if (!is.null(jaspResults[["doeRsmDesignSummaryTable"]]))
-    return()
+    return(FALSE)
 
   tb <- createJaspTable(title = gettext("Design Summary"), position = 1L)
   tb$addColumnInfo(name = "title",       title = gettext("Variable"),               type = "string")
@@ -79,7 +84,8 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
   tb$dependOn(options = c(
     "numberOfContinuous", "continuousVariables", "numberOfCategorical", "selectedRow", "replicates", "selectedDesign2",
     "alphaType", "customAlphaValue", "centerPointType", "customCubeBlock", "customAxialBlock",
-    "designType", "displayDesign", "categoricalNoLevels", "categoricalVariables", "separateAxialBlock", "cubeBlocks"
+    "designType", "displayDesign", "categoricalNoLevels", "categoricalVariables", "separateAxialBlock", "cubeBlocks",
+    "exportDesignFile", "actualExporter"
   ))
 
   tb[["title"]]       <- gettext("Value")
@@ -91,7 +97,7 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
   designError <- .doeRsmDesignError(options)
   if (!is.null(designError)) {
     tb$setError(designError)
-    return()
+    return(TRUE)
   }
 
   designSpec <- .doeGetSelectedDesign(options)
@@ -151,7 +157,7 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
   if (length(designSpec) != 0L && !options[["displayDesign"]])
     tb$addFootnote(gettext("Click 'Display design' to show the design."))
 
-  return()
+  return(TRUE)
 
 }
 
@@ -219,7 +225,7 @@ doeResponseSurfaceMethodologyInternal <- function(jaspResults, dataset, options,
                           "selectedRow", "replicates", "selectedDesign2",
                           "alphaType", "customAlphaValue",
                           "centerPointType", "customCubeBlock", "customAxialBlock", "codedOutput",
-                          "runOrder", "setSeed", "seed", "designType", "separateAxialBlock", "cubeBlocks"))
+                          "runOrder", "setSeed", "seed", "designType", "separateAxialBlock", "cubeBlocks", "displayDesign"))
 
   jaspResults[["designTable"]] <- tb
 

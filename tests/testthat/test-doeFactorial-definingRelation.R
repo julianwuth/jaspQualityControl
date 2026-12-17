@@ -217,3 +217,25 @@ test_that("an export that cannot be written does not stop the factorial workshee
   expect_identical(results[["status"]], "complete")
   expect_gt(length(designData(results)), 0)
 })
+
+test_that("The design summary says whether the factorial worksheet was written", {
+  summaryFootnotes <- function(results)
+    vapply(results[["results"]][["doeFactorialDesignSummaryTable"]][["footnotes"]], `[[`, character(1), "text")
+  options <- relationOptions(3, 0)
+  options$actualExporter   <- TRUE
+  options$exportDesignFile <- tempfile(fileext = ".csv")
+  on.exit(unlink(options$exportDesignFile))
+  set.seed(1)
+  results <- runAnalysis("doeFactorial", "debug.csv", options, view = FALSE, quiet = TRUE)
+  expect_true(file.exists(options$exportDesignFile))
+  expect_true(gettextf("The design is exported as '%1$s'.", basename(options$exportDesignFile)) %in% summaryFootnotes(results))
+
+  options$exportDesignFile <- file.path(tempfile(), "design.csv") # the folder does not exist
+  set.seed(1)
+  results <- runAnalysis("doeFactorial", "debug.csv", options, view = FALSE, quiet = TRUE)
+  expect_identical(results[["status"]], "complete")
+  footnotes <- summaryFootnotes(results)
+  expect_true(any(grepl("could not be written", footnotes, fixed = TRUE)))
+  expect_false(any(grepl("is exported as", footnotes, fixed = TRUE)))
+  expect_gt(length(designData(results)), 0)
+})
