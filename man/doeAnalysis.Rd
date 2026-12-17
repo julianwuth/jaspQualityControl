@@ -9,27 +9,43 @@ doeAnalysis(
   version = "1",
   blocksFactorial = list(types = list(), value = ""),
   blocksResponseSurface = list(types = list(), value = ""),
+  canonicalAnalysis = FALSE,
   codeFactors = TRUE,
   codeFactorsManualTable = list(optionKey = "predictors", types = list(), value = list()),
   codeFactorsMethod = "automatic",
+  confirmationRuns = FALSE,
+  confirmationRunsValues = list(optionKey = "variable", types = list(), value = list()),
   continuousFactorsFactorial = list(types = list(), value = list()),
   continuousFactorsResponseSurface = list(types = list(), value = list()),
   contourSurfacePlot = FALSE,
+  contourSurfacePlotHoldAt = "mean",
+  contourSurfacePlotHoldValues = list(optionKey = "variable", types = list(), value =
+    list()),
   contourSurfacePlotResponseDivision = 5,
+  contourSurfacePlotShowDesignPoints = TRUE,
+  contourSurfacePlotShowOptimum = FALSE,
   contourSurfacePlotType = "contourPlot",
   contourSurfacePlotVariables = list(types = list(), value = list()),
   covariates = list(types = list(), value = list()),
+  curvatureTest = FALSE,
   dependentFactorial = list(types = list(), value = list()),
   dependentResponseSurface = list(types = list(), value = list()),
   designType = "factorialDesign",
+  effectsBarPlot = FALSE,
   fixedFactorsFactorial = list(types = list(), value = list()),
   fixedFactorsResponseSurface = list(types = list(), value = list()),
   fourInOneResidualPlot = FALSE,
   highestOrder = TRUE,
   histogramBinWidthType = "sturges",
   histogramManualNumberOfBins = 30,
+  interactionPlot = FALSE,
+  mainEffectsPlot = FALSE,
   modelTerms = list(optionKey = "components", types = list(), value = list()),
   normalEffectsPlot = FALSE,
+  optimizationDesirabilityHeatmap = FALSE,
+  optimizationHeatmapGridPoints = 50,
+  optimizationHeatmapHorizontalFactor = list(types = "unknown", value = ""),
+  optimizationHeatmapVerticalFactor = list(types = "unknown", value = ""),
   optimizationIntervals = FALSE,
   optimizationIntervalsLevel = 0.95,
   optimizationPlot = TRUE,
@@ -37,6 +53,7 @@ doeAnalysis(
     value = list()),
   optimizationPlotCustomParameters = FALSE,
   optimizationPlotPredictionType = "response",
+  optimizationSearchRegion = list(optionKey = "variable", types = list(), value = list()),
   optimizationSolutionTable = TRUE,
   order = 2,
   plotFitted = FALSE,
@@ -50,10 +67,15 @@ doeAnalysis(
   responseOptimizerManualTarget = FALSE,
   responsesResponseOptimizer = list(optionKey = "variable", types = list(), value =
     list()),
+  ridgeAnalysis = FALSE,
+  ridgeAnalysisGoal = "maximize",
+  ridgeAnalysisMaxRadius = 2,
+  ridgeAnalysisStep = 0.25,
   rsmPredefinedModel = FALSE,
   rsmPredefinedTerms = "fullQuadratic",
   squaredTerms = list(types = list(), value = list()),
   squaredTermsCoded = FALSE,
+  stepwiseAlphaToRemove = 0.1,
   stepwiseMethodFactorial = "enter",
   stepwiseMethodResponseSurface = "enter",
   sumOfSquaresType = "type3",
@@ -71,6 +93,9 @@ doeAnalysis(
 
 \item{blocksResponseSurface, }{The column corresponding to the blocks in the design. The difference between a block variable and a discrete factor is that the blocks will not be analysed for interaction effects and are excluded from effect plots.}
 
+\item{canonicalAnalysis, }{Show the stationary point of the fitted surface, where all first derivatives are zero, in coded and uncoded units, with the predicted response and its standard error, and the eigenanalysis of the matrix B of the second-order coefficients (diagonal: squared terms; off-diagonal: half the two-factor interactions). All eigenvalues negative: the stationary point is a maximum; all positive: a minimum; mixed signs: a saddle point. An eigenvalue of zero means a ridge: a line or plane of stationary points (stationary ridge), or no stationary point at all (rising or falling ridge). Eigenvalues below 5\% of the largest absolute eigenvalue are reported as close to zero: the surface is then nearly flat along that eigenvector and the stationary point is poorly determined. A note warns when the stationary point lies outside the range of the runs. Requires squared terms in the model; terms that the model leaves out count as zero, and models with terms of higher than second order in the continuous factors are not analysed.
+Defaults to \code{FALSE}.}
+
 \item{codeFactors, }{Display the coefficients and equation in coded units. This means that the levels of continuous factors and of discrete factors with two levels are rescaled to lie between -1 and 1. Discrete factors with more than two levels are not rescaled: a factor with k levels enters the model with k-1 terms (sum-to-zero contrasts), as in uncoded units, and their low/high levels are not used. ANOVA, effect plots and model selection use coded units independently of this display option. Models must include the linear term for each square and all lower-order terms for each interaction.
 Defaults to \code{TRUE}.}
 
@@ -82,6 +107,11 @@ Defaults to \code{TRUE}.}
 \item \code{"manual"}: Shows all factors in the analysis to allow for manual specification of the low and high levels.
 }}
 
+\item{confirmationRuns, }{Compare confirmation runs, made at the best solution found (or at the manually set factor levels), with the model. For each response, the table shows the predicted response, the prediction interval for the mean of the m confirmation runs (variance σ²/m + SE(fit)²), m, the observed mean, the difference between the observed mean and the prediction, and whether the observed mean lies within the interval. An observed mean outside the interval suggests that the model does not predict the response well at these settings. Responses without observed values get the interval for a single run.
+Defaults to \code{FALSE}.}
+
+\item{confirmationRunsValues, }{The observed values of the confirmation runs of each response, one value per run. Without a semicolon, commas or spaces separate the values and the decimal mark is a period (e.g., 449.5, 450.2); a comma between two digits (e.g., 449,5) is then ambiguous and gives an error. With a comma as the decimal mark, separate the values by semicolons; spaces also separate (e.g., 449,5; 450,2, or 449,5; for a single run). Thousands separators are not allowed. Leave the field empty for a response without confirmation runs.}
+
 \item{continuousFactorsFactorial, }{The columns corresponding to the continuous factors in the design.}
 
 \item{continuousFactorsResponseSurface, }{The columns corresponding to the continuous factors in the design.}
@@ -89,7 +119,22 @@ Defaults to \code{TRUE}.}
 \item{contourSurfacePlot, }{Show contour (2D) or surface (3D) plots of the predicted response.
 Defaults to \code{FALSE}.}
 
+\item{contourSurfacePlotHoldAt, }{The value at which continuous factors that are not on the axes of a plot are held (the slice of the surface that the plot shows). Covariates are always held at their mean; the prediction is averaged over the levels of the discrete factors and blocks.
+\itemize{
+\item \code{"mean"}: The mean of the factor over the runs.
+\item \code{"optimum"}: Response surface designs only: the stationary point of the fitted second-order surface, in uncoded units (see Canonical analysis). It can lie outside the range of the runs; a note then says that the plots extrapolate.
+\item \code{"custom"}: Enter a value for each continuous factor, in uncoded units.
+}}
+
+\item{contourSurfacePlotHoldValues, }{The values at which the continuous factors are held, in uncoded units. A plot needs values for the factors that are not on its axes. A note says when a value lies outside the range of the runs.}
+
 \item{contourSurfacePlotResponseDivision, }{Select the number of divisions of the response in the contour/surface plot.}
+
+\item{contourSurfacePlotShowDesignPoints, }{Contour plots only: mark the runs of the design. When continuous factors are held at a value (the slice), only the runs whose held factors are at that value (within 0.1\% of their range) are shown; runs at all levels of the discrete factors and blocks are shown.
+Defaults to \code{TRUE}.}
+
+\item{contourSurfacePlotShowOptimum, }{Contour plots only: mark the stationary point of the fitted second-order surface (see Canonical analysis) with a diamond when it lies within the plotted range. It lies on the plotted slice only when the other continuous factors are held at the stationary point.
+Defaults to \code{FALSE}.}
 
 \item{contourSurfacePlotType, }{Whether to show a 2D contour plot or a 3D surface plot.
 \itemize{
@@ -101,6 +146,9 @@ Defaults to \code{FALSE}.}
 
 \item{covariates, }{The columns corresponding to the covariates in the design. The difference between a covariate and a continuous factor is that the covariate will not be analysed for interaction effects and is excluded from effect plots.}
 
+\item{curvatureTest, }{Factorial designs only. Tests whether the mean response at the center runs differs from what the factorial runs predict, which indicates curvature: at least one factor has a quadratic effect, but the test cannot tell which (Montgomery, 2020, Design and Analysis of Experiments, 10th ed., ch. 6). Center runs have all continuous factors at the middle of their low and high levels (0 in coded units), at any level of the discrete factors and blocks; the other runs must have all continuous factors at their low or high level. An indicator of the center runs is added to the model; its sum of squares (1 df) is tested against the error mean square of the model with the indicator. The table lists the number and mean response of the factorial and center runs. The indicator is not part of the other results. To estimate the quadratic effects, add axial runs and analyse the design as a response surface design.
+Defaults to \code{FALSE}.}
+
 \item{dependentFactorial, }{The measured outcome variables of the process under investigation. Each response is analysed separately.}
 
 \item{dependentResponseSurface, }{The measured outcome variables of the process under investigation. Each response is analysed separately.}
@@ -110,6 +158,9 @@ Defaults to \code{FALSE}.}
 \item \strong{Factorial design}: A factorial design is an experimental setup used to study the effects of multiple factors by varying them simultaneously. Each factor is tested at different levels and in different combinations with other factors. This design allows for the examination of both the main effects of each factor and the interactions between factors.
 \item \strong{Response surface design}: A response surface design is an experimental framework used to optimize and understand the relationships between several explanatory variables and one or more response variables. Besides main effects and interactions, it allows to estimate squared terms, which describe the curvature of the response. This gives a detailed map of the response landscape, which helps to find optimal conditions.
 }}
+
+\item{effectsBarPlot, }{Show the effects of the model terms with their sign, as in the coefficients table: effect = 2 × coefficient in coded units, the change in the response when a term goes from its −1 to its +1 setting. Positive effects increase the response, negative effects decrease it. The terms are ordered by the size of their effect, as in the Pareto plot. Squared terms and terms of discrete factors with more than two levels have no effect and are not shown, nor are blocks and covariates. Also available for saturated models.
+Defaults to \code{FALSE}.}
 
 \item{fixedFactorsFactorial, }{The columns corresponding to the discrete factors in the design.}
 
@@ -125,15 +176,30 @@ Defaults to \code{TRUE}.}
 
 \item{histogramManualNumberOfBins, }{Number of bins when the bin width type is set to manual.}
 
+\item{interactionPlot, }{Show one plot for each pair of factors: the mean of the response at each level of the first factor (horizontal axis), with one line per level of the second factor. Lines that are not parallel indicate an interaction. All plots share the response axis. The means are computed from the data, not from the model; level combinations without runs are left out, and center runs show up as a separate level and line (often a single point). The levels are shown equally spaced, whatever their values. With more than 6 factors, only the pairs of factors whose two-factor interaction is in the model are shown.
+Defaults to \code{FALSE}.}
+
+\item{mainEffectsPlot, }{Show the mean of the response at each level of each factor (each distinct value of a continuous factor), with one panel per factor on a common response axis. The dashed line is the mean of all runs. The means are computed from the data, not from the model, so center runs show up as a separate level. In unbalanced designs, the means of a factor also reflect the levels of the other factors. The levels are shown equally spaced, whatever their values (e.g., the axial runs of a central composite design).
+Defaults to \code{FALSE}.}
+
 \item{modelTerms, }{Allows manually defining the main effects and interactions in the model.}
 
 \item{normalEffectsPlot, }{Show a normal probability plot of the standardized effects. The cutoff uses α = .05 independently of coefficient confidence intervals. For a saturated model (no error degrees of freedom) with orthogonal two-level effects of equal precision, the plot shows the effects with a reference line based on Lenth's (1989) approximate pseudo standard error, and effects larger than its margin of error are marked significant; other saturated models give an error.
 Defaults to \code{FALSE}.}
 
+\item{optimizationDesirabilityHeatmap, }{Show a heatmap of the composite desirability over the search region of two continuous factors. The other factors are held at the best solution found, which is marked in red. Needs at least two continuous factors.
+Defaults to \code{FALSE}.}
+
+\item{optimizationHeatmapGridPoints, }{Number of points per axis at which the composite desirability is calculated (10 to 200).}
+
+\item{optimizationHeatmapHorizontalFactor, }{The continuous factor on the horizontal axis of the heatmap.}
+
+\item{optimizationHeatmapVerticalFactor, }{The continuous factor on the vertical axis of the heatmap; it must differ from the factor on the horizontal axis.}
+
 \item{optimizationIntervals, }{Predicted response at the selected (or manually set) factor levels, with the confidence interval for the mean response and the prediction interval for a single new run. Blocks are averaged out; covariates are held at their mean.
 Defaults to \code{FALSE}.}
 
-\item{optimizationIntervalsLevel, }{Confidence level of the intervals.}
+\item{optimizationIntervalsLevel, }{Confidence level of the confidence and prediction intervals and of the intervals of the confirmation runs.}
 
 \item{optimizationPlot, }{Show a matrix of plots with one column per factor. The top row shows the composite desirability, the other rows one per response. Each plot varies one factor while the other factors are held at the selected (or manually set) levels, which are marked in red.
 Defaults to \code{TRUE}.}
@@ -142,6 +208,8 @@ Defaults to \code{TRUE}.}
 Defaults to \code{FALSE}.}
 
 \item{optimizationPlotPredictionType, }{What the response rows of the optimization plot show: the predicted response or its individual desirability.}
+
+\item{optimizationSearchRegion, }{Restrict the search of the continuous factors to a region, in the units of the data (uncoded). Enter a lower and an upper bound per factor; an empty bound is the observed minimum or maximum of the factor. Equal bounds hold the factor fixed at that value. Bounds outside the observed range are allowed, but the solution then extrapolates the model; a note says so. Each bound is one number. The decimal mark is a period, or a comma when the number has no period (e.g., 0,5). Thousands separators are not allowed: a number such as 1,000, whose comma could be either, gives an error. Discrete factors are always searched over all their levels.}
 
 \item{optimizationSolutionTable, }{Show the optimizer settings per response and the best solution found: the factor levels with the highest composite desirability found, that desirability, and the predicted (fitted) responses at these levels.
 Defaults to \code{TRUE}.}
@@ -171,6 +239,15 @@ Defaults to \code{FALSE}.}
 
 \item{responsesResponseOptimizer, }{The responses to optimize. For each response, the individual desirability (between 0 and 1) is set by the goal, bounds, target and weight. The composite desirability is the weighted geometric mean of the individual desirabilities, with the importances (normalized to sum to 1) as weights.}
 
+\item{ridgeAnalysis, }{For radii from 0 to the maximum radius in the given steps, show the factor settings on the sphere of that radius around the design center (in coded units) where the predicted response is highest or lowest, with the predicted response and its standard error. Useful when the stationary point is a saddle point or lies outside the experimental region. A note warns about radii beyond the run farthest from the design center.
+Defaults to \code{FALSE}.}
+
+\item{ridgeAnalysisGoal, }{Whether to search for the highest (maximize) or lowest (minimize) predicted response on each sphere.}
+
+\item{ridgeAnalysisMaxRadius, }{Largest radius of the ridge analysis, in coded units.}
+
+\item{ridgeAnalysisStep, }{Increase of the radius from one row to the next, in coded units.}
+
 \item{rsmPredefinedModel, }{Use one of the predefined models offered for analysing response surface designs. Uncheck to define the model terms manually.
 Defaults to \code{FALSE}.}
 
@@ -187,18 +264,22 @@ Defaults to \code{FALSE}.}
 \item{squaredTermsCoded, }{Deprecated: ANOVA tests always use coded units. This option is retained for compatibility with saved analyses and has no effect.
 Defaults to \code{FALSE}.}
 
-\item{stepwiseMethodFactorial, }{Enter fits all specified terms. Backward, Forward and Stepwise select terms by AIC in coded units, independently of the coefficient display. Required linear terms are retained with squared terms. The reported tests and intervals do not account for model selection.
+\item{stepwiseAlphaToRemove, }{Only used with the method Backward (p-value). Starting from the full model, each step removes the term with the largest p-value (partial F-test of the model with and without the term, in coded units), as long as that p-value is at least this alpha. The partial F-tests are used whatever sums of squares type the ANOVA table shows. A term is only removed when the model stays hierarchical: a main effect stays while an interaction or squared term that contains it is in the model, and lower-order interactions stay while a higher-order interaction contains them. Covariates can be removed; blocks always stay in the model. Terms whose columns are all aliased are removed before the selection. The full model needs degrees of freedom for error. The stepwise results table lists the removed terms with their p-values.}
+
+\item{stepwiseMethodFactorial, }{Enter fits all specified terms. Backward, Forward and Stepwise select terms by AIC in coded units, independently of the coefficient display. Required linear terms are retained with squared terms. Backward (p-value) removes terms by their p-value, see 'Alpha to remove' in the Model section. The reported tests and intervals do not account for model selection.
 \itemize{
 \item \code{"enter"} (default) : All predictors are entered into the model simultaneously.
 \item \code{"backward"}: Starting with the full model, predictors are removed sequentially based on AIC.
+\item \code{"backwardPValue"}: Starting with the full model, the term with the largest p-value is removed, one at a time, as long as that p-value is at least the alpha to remove.
 \item \code{"forward"}: Starting with the intercept-only model, predictors are entered sequentially based on AIC.
 \item \code{"both"}: Starting with the intercept-only model, predictors are entered or removed sequentially based on AIC, combining both forward addition and backward elimination at each step.
 }}
 
-\item{stepwiseMethodResponseSurface, }{Enter fits all specified terms. Backward, Forward and Stepwise select terms by AIC in coded units, independently of the coefficient display. Required linear terms are retained with squared terms. The reported tests and intervals do not account for model selection.
+\item{stepwiseMethodResponseSurface, }{Enter fits all specified terms. Backward, Forward and Stepwise select terms by AIC in coded units, independently of the coefficient display. Required linear terms are retained with squared terms. Backward (p-value) removes terms by their p-value, see 'Alpha to remove' in the Model section. The reported tests and intervals do not account for model selection.
 \itemize{
 \item \code{"enter"} (default) : All predictors are entered into the model simultaneously.
 \item \code{"backward"}: Starting with the full model, predictors are removed sequentially based on AIC.
+\item \code{"backwardPValue"}: Starting with the full model, the term with the largest p-value is removed, one at a time, as long as that p-value is at least the alpha to remove.
 \item \code{"forward"}: Starting with the intercept-only model, predictors are entered sequentially based on AIC.
 \item \code{"both"}: Starting with the intercept-only model, predictors are entered or removed sequentially based on AIC, combining both forward addition and backward elimination at each step.
 }}

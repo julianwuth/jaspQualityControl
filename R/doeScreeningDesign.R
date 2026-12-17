@@ -464,7 +464,7 @@ doeScreeningDesignInternal <- function(jaspResults, dataset, options, ...) {
 }
 
 # Recommended design families by the number of factors, the expected complexity of the response and the environment of the
-# experiment (Montgomery, 2019; Myers et al., 2016). Returns the recommendation and possible alternatives.
+# experiment (Montgomery, 2020; Myers et al., 2016). Returns the recommendation and possible alternatives.
 .doeScreeningRecommendDesign <- function(nContinuous, nCategorical, responseComplexity, environment) {
   nFactors    <- nContinuous + nCategorical
   manyFactors <- nFactors >= 6

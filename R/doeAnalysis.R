@@ -3342,7 +3342,7 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
                              aliasedTerms      = .doeFormatTermLabels(aliasedTerms)))
 }
 
-# Center-point curvature test of a two-level factorial design (Montgomery, 2019, ch. 6). Center runs have all continuous
+# Center-point curvature test of a two-level factorial design (Montgomery, 2020, ch. 6). Center runs have all continuous
 # factors at the middle of their low and high levels (0 in coded units), whatever the levels of the discrete factors and
 # blocks; factorial runs have all continuous factors at their low or high level. The test adds an indicator of the center
 # runs to the model (in coded units) and tests its extra sum of squares against the error mean square of the model with
@@ -3410,7 +3410,7 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     tb$addColumnInfo(name = "f",             title = "F",                       type = "number")
     tb$addColumnInfo(name = "p",             title = "p",                       type = "pvalue")
     tb$dependOn(options = c("curvatureTest", .doeAnalysisBaseDependencies()))
-    tb$addCitation("Montgomery, D. C. (2019). Design and Analysis of Experiments (10th ed.). Hoboken, NJ: Wiley.")
+    tb$addCitation("Montgomery, D. C. (2020). Design and Analysis of Experiments (10th ed.). Hoboken, NJ: Wiley.")
     tb$position <- 2 # positions are integers: directly after the ANOVA table, which has the same position and is created before it
     jaspResults[[dep]][["tableCurvature"]] <- tb
     if (!ready || is.null(jaspResults[[dep]][["doeResult"]]) || jaspResults[[dep]]$getError())

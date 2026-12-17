@@ -19,6 +19,7 @@ doeResponseSurfaceMethodology(
     values = list("A", "B")), list(levels = list("Row 0", "Row 1"), name = "data 2",
     values = list(-1, -1)), list(levels = list("Row 0", "Row 1"), name = "data 3", values
     = list(1, 1))),
+  cubeBlocks = "1",
   customAlphaValue = 0,
   customAxialBlock = 0,
   customCubeBlock = 0,
@@ -39,6 +40,7 @@ doeResponseSurfaceMethodology(
     3)), list(levels = list("Row 0", "Row 1"), name = "data 4", values = list(0, 3)),
     list(levels = list("Row 0", "Row 1"), name = "data 5", values = list(1.414, 1.414))),
   selectedRow = -1,
+  separateAxialBlock = FALSE,
   setSeed = FALSE,
   ...
 )
@@ -69,9 +71,11 @@ Defaults to \code{FALSE}.}
 
 \item{continuousVariables, }{Set the names and the low and high levels of the continuous factors.}
 
+\item{cubeBlocks, }{Split the cube points into this number of blocks, each with the cube centre points. The blocks are confounded with interactions of three or more factors, so that main effects and 2-factor interactions stay clear of them; with few factors only 1 or 2 cube blocks are possible.}
+
 \item{customAxialBlock, }{Enter the number of axial centre points.}
 
-\item{customCubeBlock, }{Enter the number of cube centre points.}
+\item{customCubeBlock, }{Enter the number of cube centre points (per cube block when the cube is split into blocks).}
 
 \item{designType, }{Select the type of response surface design to generate. See the background section below.
 \itemize{
@@ -96,7 +100,10 @@ Defaults to \code{TRUE}.}
 \item \code{"runOrderStandard"}: Sort the runs in standard (non-randomized) order.
 }}
 
-\item{selectedDesign2, }{Select one of the pre-set designs by clicking on it in the table.}
+\item{selectedDesign2, }{Select one of the pre-set designs by clicking on it in the table. From 5 continuous factors on, the last central composite design has a half-fraction cube (the last factor is the product of the others). Its centre points make the design (nearly) orthogonally blocked when the axial points are run in a separate block; for 5 to 8 factors its alpha is rotatable, for 9 and 10 factors alpha is the orthogonal blocking value, so those designs are neither rotatable nor face-centred.}
+
+\item{separateAxialBlock, }{Run the central composite design in blocks: the cube points with their centre points first, then the axial (star) points with their centre points as a block of their own. The centre points of the cube and of the axial block are set in the design table or under Center points (Cube block, Axial block). The blocks are orthogonal (the block effects do not change the estimates of the second-order model) when alpha squared equals F(2k + a0) / (2(F + F0)), with F cube points, k factors, F0 centre points in all cube blocks and a0 in the axial block (Myers, Montgomery & Anderson-Cook, 2016, section 8.4.9); the design summary says whether this holds and which alpha would give it. Unchecked, all runs are in one block.
+Defaults to \code{FALSE}.}
 
 \item{...}{options that are not an argument of this function: the options of an older version of the
 analysis, to be used together with \code{version}. They are upgraded to the options of this version.}

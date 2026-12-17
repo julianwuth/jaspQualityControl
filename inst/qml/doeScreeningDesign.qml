@@ -49,7 +49,7 @@ Form
 				+ "## " + qsTr("References") + "\n"
 				+ "- Jones, B., & Nachtsheim, C. J. (2011). A class of three-level designs for definitive screening in the presence of second-order effects. *Journal of Quality Technology, 43*(1), 1-15." + "\n"
 				+ "- Jones, B., & Nachtsheim, C. J. (2013). Definitive screening designs with added two-level categorical factors. *Journal of Quality Technology, 45*(2), 121-129." + "\n"
-				+ "- Montgomery, D. C. (2019). *Design and analysis of experiments* (10th ed.). Wiley." + "\n"
+				+ "- Montgomery, D. C. (2020). *Design and analysis of experiments* (10th ed.). Wiley." + "\n"
 				+ "- Myers, R. H., Montgomery, D. C., & Anderson-Cook, C. M. (2016). *Response surface methodology: Process and product optimization using designed experiments* (4th ed.). Wiley." + "\n"
 				+ "- Plackett, R. L., & Burman, J. P. (1946). The design of optimum multifactorial experiments. *Biometrika, 33*(4), 305-325." + "\n"
 
