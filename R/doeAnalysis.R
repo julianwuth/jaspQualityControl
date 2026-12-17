@@ -150,7 +150,9 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
   } else {
     .doeResponseOptimizerTables(jaspResults, options, dataset, continuousPredictors, discretePredictors, blocks, covariates, ready)
     .doeResponseOptimizerPredictionTable(jaspResults, options, dataset, continuousPredictors, discretePredictors, blocks, covariates, ready)
+    .doeResponseOptimizerConfirmationTable(jaspResults, options, dataset, continuousPredictors, discretePredictors, blocks, covariates, ready)
     .doeResponseOptimizerPlots(jaspResults, options, dataset, continuousPredictors, discretePredictors, blocks, covariates, ready)
+    .doeResponseOptimizerHeatmap(jaspResults, options, dataset, continuousPredictors, discretePredictors, blocks, covariates, ready)
   }
   }
 
@@ -905,15 +907,16 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
   if (is.null(jaspResults[["roOptions"]]) || is.null(jaspResults[["roResult"]])) {
     roOptionsDf <- .doeResolveOptimizerSettings(roOptionsDf, dataset, options[["responseOptimizerManualBounds"]], options[["responseOptimizerManualTarget"]])
     settingsErrors <- .doeOptimizerSettingsErrors(roOptionsDf, options[["responseOptimizerManualBounds"]])
-    if (length(settingsErrors) > 0) {
+    searchRegion   <- .doeOptimizerSearchRegion(options[["optimizationSearchRegion"]], dataset, continuousPredictors)
+    if (length(settingsErrors) > 0 || length(searchRegion[["errors"]]) > 0) {
       tb1 <- createJaspTable(gettext("Response Optimizer Settings"))
       tb1$dependOn(options = .doeResponseOptimizerDependencies())
       tb1$position <- 1
       jaspResults[["tableRoSettings"]] <- tb1
       fromData <- .doeOptimizerValuesFromData(roOptionsDf, options)
-      if (fromData[["bounds"]] || fromData[["targets"]])
+      if (length(settingsErrors) > 0 && (fromData[["bounds"]] || fromData[["targets"]]))
         settingsErrors <- c(settingsErrors, gettext("Bounds and targets that are not set manually are the observed minimum or maximum of the response."))
-      tb1$setError(paste(settingsErrors, collapse = " "))
+      tb1$setError(paste(c(settingsErrors, searchRegion[["errors"]]), collapse = " "))
       return()
     }
 
@@ -923,7 +926,9 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     roOptionsState$object <- roOptionsDf
 
     models    <- .doeOptimizerModels(jaspResults, roOptionsDf$variable, dataset, blocks, covariates)
-    roOutcome <- .calculateOptimalResponse(jaspResults, options, dataset, continuousPredictors, discretePredictors, roOptionsDf$variable, roOptionsDf, models)
+    roOutcome <- .calculateOptimalResponse(jaspResults, options, dataset, continuousPredictors, discretePredictors, roOptionsDf$variable, roOptionsDf, models,
+                                           searchRegion)
+    roOutcome[["searchRegion"]] <- searchRegion
     roOutcomeState <- createJaspState()
     jaspResults[["roResult"]] <- roOutcomeState
     jaspResults[["roResult"]]$dependOn(options = .doeResponseOptimizerDependencies())
@@ -982,6 +987,8 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
 
   tb2 <- createJaspTable(gettext("Response Optimizer: Best Solution Found"))
   tb2$addColumnInfo(name = "desi", title = gettext("Composite desirability"), type = "number")
+  for (dep in roDependent)
+    tb2$addColumnInfo(name = paste0(dep, "_desirability"), title = dep, type = "number", overtitle = gettext("Individual desirability"))
   allPredictors <- c(continuousPredictors, unlist(discretePredictors))
   allPredictors <- allPredictors[allPredictors != ""]
   for (pred in allPredictors) {
@@ -1003,6 +1010,9 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
   }
 
   rows2 <- data.frame(desi = desi)
+  individualDesirabilities <- .doeIndividualDesirabilities(predValues, roOptionsDf)
+  for (dep in roDependent)
+    rows2[[paste0(dep, "_desirability")]] <- individualDesirabilities[[dep]]
   for (pred in allPredictors) {
     if (pred %in% continuousPredictors)
       rows2[[pred]] <- round(as.numeric(optimParam[[pred]]), .numDecimals)
@@ -1014,8 +1024,17 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     rows2[[colName]] <- round(as.numeric(predValues[[dep]]), .numDecimals)
   }
   tb2$addRows(rows2)
-  if (length(continuousPredictors) > 1)
+  searchRegion <- roOutcome[["searchRegion"]]
+  if (searchRegion[["restricted"]]) {
+    tb2$addFootnote(.doeSearchRegionNote(searchRegion))
+    if (length(searchRegion[["outside"]]) > 0)
+      tb2$addFootnote(gettextf("The search region extends beyond the observed range of %s, so the solution can involve extrapolation.",
+                               paste(searchRegion[["outside"]], collapse = ", ")))
+    if (length(continuousPredictors) > 1) # as without a region: a combination of levels can be one the design did not sample
+      tb2$addFootnote(gettext("Combinations of factor levels within the search region may lie outside the sampled design region."))
+  } else if (length(continuousPredictors) > 1) {
     tb2$addFootnote(gettext("Search bounds use each factor's observed range; combinations may lie outside the sampled design region."))
+  }
   if (roOutcome[["searchFailed"]])
     tb2$addFootnote(gettext("Some optimization runs failed; the best solution found is shown."))
   if (desi <= 0)
@@ -1242,7 +1261,7 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
   }
 
   tb$dependOn(options = .doeOptimizationPlotDependencies())
-  extrapolationNote <- gettext("One or more settings are outside the observed factor ranges. Predictions involve extrapolation.")
+  extrapolationNote <- .doeExtrapolationNote()
   if (extrapolationNoteBol)
     tb$addFootnote(extrapolationNote)
   if (!options[["optimizationPlotCustomParameters"]] && !options[["optimizationSolutionTable"]] &&
@@ -1283,6 +1302,17 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     if (extrapolationNoteBol) # the intervals rest on the model beyond the data as well
       predictionTable$addFootnote(extrapolationNote)
   }
+
+  if (options[["confirmationRuns"]] && options[["optimizationPlotCustomParameters"]]) {
+    confirmationTable <- createJaspTable(gettext("Confirmation Runs (Manual Predictor Values)"))
+    confirmationTable$dependOn(options = c(.doeOptimizationPlotDependencies(), "optimizationPlotCustomParameterValues",
+                                           .doeConfirmationRunsDependencies()))
+    jaspResults[["plotRo"]][["confirmationTable"]] <- confirmationTable
+    .doeFillConfirmationTable(confirmationTable, jaspResults, roDependent, .doeSettingsAsList(currentSettings, allPredictors), dataset,
+                              blocks, covariates, options)
+    if (extrapolationNoteBol)
+      confirmationTable$addFootnote(extrapolationNote)
+  }
 }
 
 .doeResponseOptimizerPredictionTable <- function(jaspResults, options, dataset, continuousPredictors, discretePredictors, blocks, covariates, readyModelPresent) {
@@ -1303,8 +1333,239 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
   settings   <- .doeSettingsAsList(jaspResults[["roResult"]]$object[["parameters"]], predictors)
   .doeFillPredictionTable(table, jaspResults, jaspResults[["roOptions"]]$object$variable, settings, dataset, blocks, covariates,
                           options[["optimizationIntervalsLevel"]])
+  if (.doeSettingsOutsideObservedRange(settings, dataset, continuousPredictors)) # a search region beyond the observed range
+    table$addFootnote(.doeExtrapolationNote())
   if (!options[["optimizationSolutionTable"]] && jaspResults[["roResult"]]$object[["searchFailed"]])
     table$addFootnote(gettext("Some optimization runs failed; the best solution found is shown."))
+}
+
+.doeConfirmationRunsDependencies <- function() {
+  c("confirmationRuns", "confirmationRunsValues", "optimizationIntervalsLevel")
+}
+
+# Confirmation runs at the best solution found: the observed mean of the runs compared with the prediction interval for the
+# mean of that many new runs
+.doeResponseOptimizerConfirmationTable <- function(jaspResults, options, dataset, continuousPredictors, discretePredictors, blocks, covariates, readyModelPresent) {
+  if (!options[["confirmationRuns"]] || !readyModelPresent || is.null(jaspResults[["roResult"]]) || !is.null(jaspResults[["tableRoConfirmation"]]))
+    return()
+
+  table <- createJaspTable(gettext("Confirmation Runs (Best Solution Found)"))
+  table$dependOn(options = c(.doeResponseOptimizerDependencies(), .doeConfirmationRunsDependencies()))
+  table$position <- 3 # after the predicted responses (same position, created after it)
+  jaspResults[["tableRoConfirmation"]] <- table
+  if (is.null(jaspResults[["roResult"]]$object[["parameters"]])) { # no setting with a unique prediction was found
+    table$setError(.doeOptimizerResultError(jaspResults[["roResult"]]$object))
+    return()
+  }
+
+  predictors <- c(unlist(discretePredictors), unlist(continuousPredictors))
+  predictors <- predictors[predictors != ""]
+  settings   <- .doeSettingsAsList(jaspResults[["roResult"]]$object[["parameters"]], predictors)
+  .doeFillConfirmationTable(table, jaspResults, jaspResults[["roOptions"]]$object$variable, settings, dataset, blocks, covariates, options)
+  if (.doeSettingsOutsideObservedRange(settings, dataset, continuousPredictors)) # a search region beyond the observed range
+    table$addFootnote(.doeExtrapolationNote())
+}
+
+# Observed values of the confirmation runs of each response (numeric(0) when none are entered); attribute "errors": the
+# responses whose entry is not a list of numbers; attribute "ambiguous": the responses whose entry has a comma that can be read
+# in two ways. Without a semicolon a comma separates runs, so a comma between two digits ("449,5", "30,31", "449.5, 450,2") can
+# be a decimal mark or a separator; with semicolons a comma is a decimal mark, so a value such as "1,000" can still be one with
+# a thousands separator.
+.doeConfirmationRunValues <- function(entries, responses) {
+  values    <- stats::setNames(rep(list(numeric(0)), length(responses)), responses)
+  errors    <- character(0)
+  ambiguous <- character(0)
+  for (entry in entries) {
+    response <- as.character(entry[["variable"]])
+    if (!response %in% responses)
+      next
+    text       <- trimws(as.character(unlist(entry[["observedValues"]])))
+    semicolons <- length(text) == 1 && grepl(";", text, fixed = TRUE)
+    if (length(text) == 1 && ((!semicolons && grepl("[0-9],[0-9]", text)) ||
+                              (semicolons && any(.doeThousandsLike(strsplit(text, "[;[:space:]]+")[[1]]))))) {
+      ambiguous <- c(ambiguous, response)
+      next
+    }
+    parsed <- .doeParseNumberList(text)
+    if (is.null(parsed))
+      errors <- c(errors, response)
+    else
+      values[[response]] <- parsed
+  }
+  attr(values, "errors")    <- errors
+  attr(values, "ambiguous") <- ambiguous
+  return(values)
+}
+
+# Per response: the prediction at the settings, the prediction interval for the mean of the m confirmation runs (Myers,
+# Montgomery & Anderson-Cook, 2016), m, the observed mean, its difference from the prediction and whether it lies in the interval.
+# Responses without observed values get the interval for a single run.
+.doeFillConfirmationTable <- function(table, jaspResults, responses, settings, dataset, blocks, covariates, options) {
+  level <- options[["optimizationIntervalsLevel"]]
+  table$addColumnInfo(name = "response",     title = gettext("Response"),         type = "string")
+  table$addColumnInfo(name = "fit",          title = gettext("Predicted"),        type = "number")
+  table$addColumnInfo(name = "piLower",      title = gettext("Lower"),            type = "number", overtitle = gettextf("%s%% PI for the mean", 100 * level))
+  table$addColumnInfo(name = "piUpper",      title = gettext("Upper"),            type = "number", overtitle = gettextf("%s%% PI for the mean", 100 * level))
+  table$addColumnInfo(name = "runs",         title = gettext("m"),                type = "integer")
+  table$addColumnInfo(name = "observedMean", title = gettext("Observed mean"),    type = "number")
+  table$addColumnInfo(name = "difference",   title = gettext("Difference"),       type = "number")
+  table$addColumnInfo(name = "withinInterval", title = gettext("Within interval"), type = "string")
+  table$addCitation(.doeCanonicalCitation())
+
+  observed <- .doeConfirmationRunValues(options[["confirmationRunsValues"]], responses)
+  if (length(attr(observed, "errors")) > 0 || length(attr(observed, "ambiguous")) > 0) {
+    messages <- c(
+      if (length(attr(observed, "errors")) > 0)
+        gettextf("Confirmation runs of %s: enter numbers separated by commas, or by semicolons when a comma is the decimal mark (e.g., 1.5, 2 or 1,5; 2).",
+                 paste(attr(observed, "errors"), collapse = ", ")),
+      if (length(attr(observed, "ambiguous")) > 0)
+        gettextf("Confirmation runs of %s: a comma is ambiguous here. Without a semicolon, commas or spaces separate the runs and the decimal mark is a period (e.g., 449.5, 450.2), so a comma between two digits is not allowed. With a comma as the decimal mark, separate the runs by semicolons (e.g., 449,5; 450,2, or 449,5; for a single run). Thousands separators are not allowed.",
+                 paste(attr(observed, "ambiguous"), collapse = ", "))
+    )
+    table$setError(paste(messages, collapse = " "))
+    return()
+  }
+
+  rows <- do.call(rbind, lapply(responses, function(response) {
+    fit       <- jaspResults[[response]][["doeResult"]]$object[["regression"]][["object"]]
+    values    <- observed[[response]]
+    runs      <- length(values)
+    interval  <- .doePredictionWithIntervals(fit, settings, dataset, level, blocks, covariates, runs = max(1, runs))
+    obsMean   <- if (runs > 0) mean(values) else NA_real_
+    within    <- if (runs > 0 && !is.na(interval[["piLower"]]))
+      (if (obsMean >= interval[["piLower"]] && obsMean <= interval[["piUpper"]]) gettext("Yes") else gettext("No")) else NA_character_
+    data.frame(response = response, fit = interval[["fit"]], piLower = interval[["piLower"]], piUpper = interval[["piUpper"]],
+               runs = if (runs > 0) runs else NA_integer_, observedMean = obsMean, difference = obsMean - interval[["fit"]],
+               withinInterval = within, estimable = interval[["estimable"]], hasError = !is.na(interval[["fit"]]) && is.na(interval[["piLower"]]),
+               stringsAsFactors = FALSE)
+  }))
+  table$setData(rows[!names(rows) %in% c("estimable", "hasError")])
+
+  table$addFootnote(gettext("PI for the mean: prediction interval for the mean of the m confirmation runs at these settings, fit \u00B1 t \u00D7 \u221A(\u03C3\u00B2/m + SE(fit)\u00B2), with the residual standard deviation \u03C3 and the t quantile with the error degrees of freedom of the model. An observed mean outside the interval suggests that the model does not predict the response well at these settings."))
+  if (any(is.na(rows[["runs"]])))
+    table$addFootnote(gettext("Responses without observed values: the interval is for a single run (m = 1)."))
+  if (any(rows[["hasError"]]))
+    table$addFootnote(gettext("Intervals cannot be calculated when the model has no degrees of freedom for error."))
+  if (!all(rows[["estimable"]]))
+    table$addFootnote(.doeNotEstimablePredictionNote())
+  .doeAddPredictionSettingsFootnotes(table, blocks, covariates, intervals = TRUE)
+  .doeAddRemovedTermsPredictionNote(table, jaspResults, responses)
+}
+
+.doeDesirabilityCitation <- function() {
+  "Derringer, G., & Suich, R. (1980). Simultaneous optimization of several response variables. Journal of Quality Technology, 12(4), 214-219."
+}
+
+# Heatmap of the composite desirability over the search region of two continuous factors, with the other factors held at the
+# best solution found, and a marker at that solution
+.doeResponseOptimizerHeatmap <- function(jaspResults, options, dataset, continuousPredictors, discretePredictors, blocks, covariates, readyModelPresent) {
+  if (!options[["optimizationDesirabilityHeatmap"]] || !readyModelPresent || is.null(jaspResults[["roResult"]]) ||
+      !is.null(jaspResults[["plotRoHeatmap"]]))
+    return()
+
+  container <- createJaspContainer(title = gettext("Composite Desirability Heatmap"))
+  container$dependOn(options = c(.doeResponseOptimizerDependencies(), "optimizationDesirabilityHeatmap", "optimizationHeatmapHorizontalFactor",
+                                 "optimizationHeatmapVerticalFactor", "optimizationHeatmapGridPoints"))
+  container$position <- 4 # after the optimization plot (same position, created after it)
+  jaspResults[["plotRoHeatmap"]] <- container
+  plot <- createJaspPlot(title = gettext("Composite desirability"), width = 560, height = 460)
+  plot$addCitation(.doeDesirabilityCitation())
+  container[["plot"]] <- plot
+
+  roOutcome   <- jaspResults[["roResult"]]$object
+  roOptionsDf <- jaspResults[["roOptions"]]$object
+  heatmap     <- .doeDesirabilityHeatmapData(roOutcome, roOptionsDf, options, dataset, continuousPredictors, discretePredictors, blocks, covariates,
+                                             .doeOptimizerModels(jaspResults, roOptionsDf$variable, dataset, blocks, covariates))
+  if (!is.null(heatmap[["error"]])) {
+    plot$setError(heatmap[["error"]])
+    return()
+  }
+  plot$plotObject <- .doeDesirabilityHeatmapPlot(heatmap)
+
+  note <- .doeDesirabilityHeatmapNote(heatmap, blocks, covariates)
+  container[["note"]] <- createJaspHtml(text = note, elementType = "p")
+}
+
+# Grid of the composite desirability for the heatmap, or error: why it cannot be drawn
+.doeDesirabilityHeatmapData <- function(roOutcome, roOptionsDf, options, dataset, continuousPredictors, discretePredictors, blocks, covariates, models) {
+  continuous <- unlist(continuousPredictors)
+  continuous <- continuous[continuous != ""]
+  xVar       <- options[["optimizationHeatmapHorizontalFactor"]]
+  yVar       <- options[["optimizationHeatmapVerticalFactor"]]
+  if (length(continuous) < 2)
+    return(list(error = gettext("The desirability heatmap needs at least two continuous factors.")))
+  if (!all(c(xVar, yVar) %in% continuous))
+    return(list(error = gettext("Select two continuous factors for the axes of the desirability heatmap.")))
+  if (xVar == yVar)
+    return(list(error = gettext("Select two different continuous factors for the axes of the desirability heatmap.")))
+  solution <- roOutcome[["parameters"]]
+  if (is.null(solution))
+    return(list(error = .doeOptimizerResultError(roOutcome)))
+  region <- roOutcome[["searchRegion"]]
+  fixed  <- c(xVar, yVar)[region[["fixed"]][c(xVar, yVar)]]
+  if (length(fixed) > 0)
+    return(list(error = gettextf("%s is held fixed in the search region, so it cannot be an axis of the desirability heatmap.", paste(fixed, collapse = ", "))))
+
+  nPoints  <- options[["optimizationHeatmapGridPoints"]]
+  xValues  <- seq(region[["lower"]][[xVar]], region[["upper"]][[xVar]], length.out = nPoints)
+  yValues  <- seq(region[["lower"]][[yVar]], region[["upper"]][[yVar]], length.out = nPoints)
+  grid     <- expand.grid(x = xValues, y = yValues)
+  settings <- solution[rep(1, nrow(grid)), names(solution), drop = FALSE]
+  settings[[xVar]] <- grid[["x"]]
+  settings[[yVar]] <- grid[["y"]]
+  rownames(settings) <- NULL
+
+  predictions    <- .doePredictResponsesBatch(settings, models, roOptionsDf$variable)
+  desirabilities <- .doeIndividualDesirabilities(predictions, roOptionsDf)
+  grid[["desirability"]] <- pmax(0, pmin(1, .doeCompositeDesirabilities(desirabilities, roOptionsDf)))
+
+  discrete <- unlist(discretePredictors)
+  discrete <- discrete[discrete != ""]
+  list(grid = grid, xVar = xVar, yVar = yVar, solution = solution, held = setdiff(continuous, c(xVar, yVar)), discrete = discrete,
+       outside = intersect(c(xVar, yVar), region[["outside"]]), notEstimable = anyNA(grid[["desirability"]]))
+}
+
+.doeDesirabilityHeatmapPlot <- function(heatmap) {
+  grid    <- heatmap[["grid"]]
+  optimum <- data.frame(x = as.numeric(heatmap[["solution"]][[heatmap[["xVar"]]]]), y = as.numeric(heatmap[["solution"]][[heatmap[["yVar"]]]]))
+  # an opaque raster: one layer for the whole grid
+  ggplot2::ggplot(grid, ggplot2::aes(x = x, y = y, fill = desirability)) +
+    ggplot2::geom_raster() +
+    ggplot2::geom_point(data = optimum, mapping = ggplot2::aes(x = x, y = y), inherit.aes = FALSE, shape = 21, size = 4,
+                        fill = "red", colour = "black") +
+    ggplot2::scale_fill_viridis_c(name = gettext("Desirability"), limits = c(0, 1), direction = -1, na.value = "grey80") +
+    ggplot2::scale_x_continuous(name = jaspBase::decodeColNames(heatmap[["xVar"]]), breaks = jaspGraphs::getPrettyAxisBreaks(grid[["x"]])) +
+    ggplot2::scale_y_continuous(name = jaspBase::decodeColNames(heatmap[["yVar"]]), breaks = jaspGraphs::getPrettyAxisBreaks(grid[["y"]])) +
+    jaspGraphs::geom_rangeframe() +
+    jaspGraphs::themeJaspRaw(legend.position = "right") +
+    ggplot2::theme(plot.margin = ggplot2::margin(t = 5, r = 20, b = 5, l = 5)) # room for the legend title at the right edge
+}
+
+# Note below the heatmap: the values at which the factors that are not on its axes are held
+.doeDesirabilityHeatmapNote <- function(heatmap, blocks, covariates) {
+  solution <- heatmap[["solution"]]
+  held     <- heatmap[["held"]]
+  discrete <- heatmap[["discrete"]]
+  heldText <- function(vars, values) paste0(vars, " = ", values, collapse = ", ")
+  notes <- c(
+    gettext("The composite desirability over the search region of the two factors on the axes. The red point marks the best solution found."),
+    if (length(held) > 0)
+      gettextf("The other continuous factors are held at the best solution found: %s.",
+               heldText(held, .doeFormatOptimizerValue(as.numeric(unlist(solution[held]))))),
+    if (length(discrete) > 0)
+      gettextf("The discrete factors are held at the best solution found: %s.",
+               heldText(discrete, vapply(discrete, function(var) as.character(solution[[var]]), character(1)))),
+    if (length(blocks) > 0 && !identical(blocks, ""))
+      gettext("Predictions are averaged over the blocks."),
+    if (length(covariates) > 0 && !identical(covariates, ""))
+      gettext("Covariates are held at their mean."),
+    if (length(heatmap[["outside"]]) > 0)
+      gettextf("The search region extends beyond the observed range of %s, so the heatmap involves extrapolation there.",
+               paste(heatmap[["outside"]], collapse = ", ")),
+    if (heatmap[["notEstimable"]])
+      gettext("Grey cells: the data cannot estimate the response there, because some contrasts of the model are aliased.")
+  )
+  paste(notes, collapse = " ")
 }
 
 # Fitted models of the optimized responses, with the data, blocks and covariates their predictions need
@@ -1345,7 +1606,7 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
 .doeResponseOptimizerDependencies <- function() {
   c("responsesResponseOptimizer", "responseOptimizerGoal", "responseOptimizerLowerBound", "responseOptimizerTarget",
     "responseOptimizerUpperBound", "responseOptimizerWeight", "responseOptimizerImportance",
-    "responseOptimizerManualBounds", "responseOptimizerManualTarget",
+    "responseOptimizerManualBounds", "responseOptimizerManualTarget", "optimizationSearchRegion",
     .doeAnalysisBaseDependencies())
 }
 
@@ -1365,6 +1626,20 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
 # Predictor settings (a one-row data frame, also with a single predictor) as a named list
 .doeSettingsAsList <- function(settings, predictors) {
   return(as.list(settings[1, predictors, drop = FALSE]))
+}
+
+# Whether a setting of a continuous factor lies outside the observed range of that factor (predictions then extrapolate)
+.doeSettingsOutsideObservedRange <- function(settings, dataset, continuousPredictors) {
+  continuousPredictors <- unlist(continuousPredictors)
+  continuousPredictors <- continuousPredictors[continuousPredictors != ""]
+  any(vapply(continuousPredictors, function(factor) {
+    value <- as.numeric(settings[[factor]])
+    value < min(dataset[[factor]]) || value > max(dataset[[factor]])
+  }, logical(1)))
+}
+
+.doeExtrapolationNote <- function() {
+  gettext("One or more settings are outside the observed factor ranges. Predictions involve extrapolation.")
 }
 
 .doeFillPredictionTable <- function(table, jaspResults, responses, settings, dataset, blocks, covariates, level) {
@@ -1462,10 +1737,83 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
   return(x0)
 }
 
+# Model matrix rows of the fit at many predictor settings at once (settings: a data frame with one row per setting and one
+# column per predictor), as .doePredictionModelRow gives them for each setting: blocks averaged out, covariates at their mean,
+# only the columns of the estimated coefficients. Attribute "estimable": whether each prediction is unique.
+.doePredictionModelRows <- function(fit, settings, dataset, blocks = NULL, covariates = NULL) {
+  nSettings <- nrow(settings)
+  coefs     <- stats::coef(fit)
+  # a level of a discrete predictor without runs in this fit cannot be predicted
+  unseen <- rep(FALSE, nSettings)
+  for (predictor in names(settings)) {
+    fitLevels <- fit[["xlevels"]][[predictor]]
+    if (!is.null(fitLevels))
+      unseen <- unseen | !as.character(settings[[predictor]]) %in% fitLevels
+  }
+  if (all(unseen)) {
+    x <- matrix(NA_real_, nrow = nSettings, ncol = sum(!is.na(coefs)))
+    attr(x, "estimable") <- rep(FALSE, nSettings)
+    return(x)
+  }
+
+  blocks      <- unlist(blocks)
+  blocks      <- blocks[blocks != ""]
+  blockLevels <- if (length(blocks) > 0) fit[["xlevels"]][[blocks]] # NULL when the block term is not in the model
+  nBlocks     <- max(1, length(blockLevels))
+
+  # nBlocks rows per setting (setting 1 in all blocks, then setting 2, ...)
+  rows      <- rep(seq_len(nSettings), each = nBlocks)
+  newdata   <- dataset[rep(1, length(rows)), , drop = FALSE] # keeps the column types
+  newdata[] <- lapply(newdata, function(x) { attr(x, "contrasts") <- NULL; x }) # contrasts come from the fit
+  for (predictor in names(settings)) {
+    value <- settings[[predictor]][rows]
+    newdata[[predictor]] <- if (is.factor(dataset[[predictor]])) {
+      value <- as.character(value)
+      value[unseen[rows]] <- fit[["xlevels"]][[predictor]][1] # left out below; model.frame() cannot take levels without runs
+      factor(value, levels = levels(dataset[[predictor]]))
+    } else {
+      as.numeric(as.character(value))
+    }
+  }
+  covariates <- unlist(covariates)
+  for (covariate in covariates[covariates != ""])
+    newdata[[covariate]] <- mean(dataset[[covariate]])
+  if (length(blockLevels) > 0)
+    newdata[[blocks]] <- factor(rep(blockLevels, times = nSettings), levels = blockLevels)
+
+  modelTerms <- stats::delete.response(stats::terms(fit))
+  x          <- stats::model.matrix(modelTerms, stats::model.frame(modelTerms, newdata, xlev = fit[["xlevels"]]),
+                                    contrasts.arg = fit[["contrasts"]])
+  blockColumns <- attr(x, "assign") %in% which(attr(modelTerms, "term.labels") %in% blocks)
+  x0 <- x[seq(1, by = nBlocks, length.out = nSettings), , drop = FALSE]
+  if (any(blockColumns))
+    x0[, blockColumns] <- rowsum(x[, blockColumns, drop = FALSE], rows, reorder = FALSE) / nBlocks
+  estimable <- .doeEstimable(fit, x0) & !unseen
+  x0 <- x0[, !is.na(coefs), drop = FALSE]
+  x0[unseen, ] <- NA_real_
+  attr(x0, "estimable") <- estimable
+  return(x0)
+}
+
+# Predicted responses at many settings at once (settings: a data frame with one row per setting and a column for every
+# predictor), from the models of .doeOptimizerModels: a matrix with one row per setting and one column per response, NA where
+# the prediction is not unique. Equal to .doePredictResponses at each setting.
+.doePredictResponsesBatch <- function(settings, models, dependent) {
+  predictions <- vapply(dependent, function(response) {
+    fit   <- models[["fits"]][[response]]
+    coefs <- stats::coef(fit)
+    x     <- .doePredictionModelRows(fit, settings, models[["dataset"]], models[["blocks"]], models[["covariates"]])
+    value <- drop(x %*% coefs[!is.na(coefs)])
+    value[!attr(x, "estimable")] <- NA_real_
+    value
+  }, numeric(nrow(settings)))
+  matrix(predictions, nrow = nrow(settings), dimnames = list(NULL, dependent))
+}
+
 # Fitted response at the given predictor settings, with its standard error, the confidence interval for the mean
-# response and the prediction interval for a single new observation. Blocks are averaged out and covariates are held
-# at their mean (.doePredictionModelRow).
-.doePredictionWithIntervals <- function(fit, settings, dataset, level, blocks = NULL, covariates = NULL) {
+# response and the prediction interval for a single new observation, or for the mean of `runs` new observations
+# (variance sigma^2 / runs + SE(fit)^2). Blocks are averaged out and covariates are held at their mean (.doePredictionModelRow).
+.doePredictionWithIntervals <- function(fit, settings, dataset, level, blocks = NULL, covariates = NULL, runs = 1) {
   x0       <- .doePredictionModelRow(fit, settings, dataset, blocks, covariates)
   coefs    <- stats::coef(fit)
   fitValue <- drop(x0 %*% coefs[!is.na(coefs)])
@@ -1478,7 +1826,7 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
 
   sigma  <- sqrt(sum(stats::residuals(fit)^2) / errorDf)
   seFit  <- sqrt(drop(x0 %*% stats::vcov(fit, complete = FALSE) %*% t(x0)))
-  sePred <- sqrt(seFit^2 + sigma^2)
+  sePred <- sqrt(seFit^2 + sigma^2 / runs)
   tCrit  <- stats::qt((1 + level) / 2, errorDf)
   data.frame(fit     = fitValue,
              se      = seFit,
@@ -1489,7 +1837,9 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
              estimable = TRUE)
 }
 
-.calculateOptimalResponse <- function(jaspResults, options, dataset, continuousPredictors, discretePredictors, dependent, roOptionsDf, models) {
+# searchRegion: the region of the continuous factors to search (.doeOptimizerSearchRegion)
+.calculateOptimalResponse <- function(jaspResults, options, dataset, continuousPredictors, discretePredictors, dependent, roOptionsDf, models,
+                                      searchRegion) {
 
   searchFailed <- FALSE
   if (length(continuousPredictors) >= 1 && !identical(continuousPredictors, "")) {
@@ -1498,6 +1848,14 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     continuousPredictorsStarts <- unique(as.matrix(continuousPredictorsData))
     continuousPredictorsMin <- sapply(continuousPredictorsData, min)
     continuousPredictorsMax <- sapply(continuousPredictorsData, max)
+    if (searchRegion[["restricted"]]) {
+      # the design points moved into the restricted region (the nearest point of the region), and the centre of the region
+      continuousPredictorsMin    <- searchRegion[["lower"]][continuousPredictors]
+      continuousPredictorsMax    <- searchRegion[["upper"]][continuousPredictors]
+      clipped                    <- pmin(pmax(continuousPredictorsStarts, rep(continuousPredictorsMin, each = nrow(continuousPredictorsStarts))),
+                                         rep(continuousPredictorsMax, each = nrow(continuousPredictorsStarts)))
+      continuousPredictorsStarts <- unique(rbind(clipped, (continuousPredictorsMin + continuousPredictorsMax) / 2))
+    }
   }
   # observed range of each response: the unit in which .doeOptimizeContinuous measures how far a prediction is from its bounds
   responseScale <- vapply(roOptionsDf$variable, function(response) {
@@ -1569,19 +1927,37 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
 #    smaller margin (down to none), until a setting with a desirability above 0 is found.
 # 3. Polish the best result with a derivative-free search, because the desirability has kinks (e.g. where a prediction equals
 #    its target) at which L-BFGS-B can stop short of the optimum.
+# At such a kink the line search of L-BFGS-B can also fail (convergence code 51 or 52, depending on the platform's floating point
+# details). It then still returns the best setting it reached, within the bounds, so that setting is used like a converged one
+# (in steps 1 and 2), with its value recomputed.
 # A result is only replaced by a better one, so settings where step 1 already succeeded keep their result unless step 3 improves it.
+# Predictors with equal lower and upper bounds are held fixed at that value: the search runs over the other predictors only, and
+# the result has the fixed value exactly. The start points must lie within the bounds.
 .doeOptimizeContinuous <- function(startPoints, lower, upper, continuousPredictors, discretePredictors, currentDiscreteLevels,
                                    models, dependent, roOptionsDf, responseScale, nStarts = 3) {
+  # the search is over the free predictors; toFull() completes a setting of them with the fixed predictors
+  free        <- lower < upper
+  fullLower   <- lower
+  toFull      <- function(par) {
+    full       <- fullLower
+    full[free] <- par
+    full
+  }
+  lower       <- lower[free]
+  upper       <- upper[free]
+  startPoints <- unique(startPoints[, free, drop = FALSE])
   # NA: no unique prediction at these settings (aliased contrasts). optim() needs a number, so the search treats them as
   # desirability 0; the result is checked afterwards.
-  rawNegDesirability <- function(par) .predictDesirability(par, continuousPredictors, discretePredictors, currentDiscreteLevels,
+  rawNegDesirability <- function(par) .predictDesirability(toFull(par), continuousPredictors, discretePredictors, currentDiscreteLevels,
                                                             models, dependent, roOptionsDf)
+  if (!any(free)) # all predictors are fixed: nothing to search
+    return(list(par = fullLower, value = rawNegDesirability(numeric(0)), failed = FALSE))
   negDesirability <- function(par) {
     value <- rawNegDesirability(par)
     if (is.na(value)) 0 else value
   }
   distanceToBounds <- function(par, margin) {
-    outcome <- .doePredictResponses(par, continuousPredictors, discretePredictors, currentDiscreteLevels, models, dependent)
+    outcome <- .doePredictResponses(toFull(par), continuousPredictors, discretePredictors, currentDiscreteLevels, models, dependent)
     if (anyNA(outcome)) 1e3 else .doeOptimizerDistanceToBounds(outcome, roOptionsDf, responseScale, margin)
   }
   rawStartValue <- vapply(seq_len(nrow(startPoints)), function(s) rawNegDesirability(startPoints[s, ]), numeric(1))
@@ -1589,9 +1965,17 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
   startRows     <- unique(c(1, order(startValue)[seq_len(min(nStarts, nrow(startPoints)))])) # order() keeps ties in design order
   best <- NULL
   failed <- FALSE
-  # usableCodes: optim() convergence codes whose point is used (anything else counts as a failed run)
+  # usableCodes: optim() convergence codes whose point is used (anything else counts as a failed run). After an abnormal end of
+  # the line search (51, 52) the value optim() returns need not belong to the returned setting (with code 52 it can even be
+  # uninitialised), so it is recomputed there; the run fails if that is not a number.
+  optimArgs <- c("par", "fn", "gr", "method", "lower", "upper", "control", "hessian")
   runOptim <- function(..., usableCodes = 0) {
-    result <- try(stats::optim(...), silent = TRUE)
+    arguments <- list(...)
+    result    <- try(do.call(stats::optim, arguments), silent = TRUE)
+    if (!isTryError(result) && result$convergence %in% c(51, 52) && result$convergence %in% usableCodes && all(is.finite(result$par))) {
+      value        <- try(do.call(arguments[["fn"]], c(list(result$par), arguments[setdiff(names(arguments), optimArgs)])), silent = TRUE)
+      result$value <- if (isTryError(value) || length(value) != 1) NA_real_ else value
+    }
     if (isTryError(result) || !result$convergence %in% usableCodes || !is.finite(result$value) || any(!is.finite(result$par))) {
       failed <<- TRUE
       return(NULL)
@@ -1600,8 +1984,10 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
   }
   keepBetter <- function(result) if (!is.null(result) && (is.null(best) || result$value < best$value)) result else best
 
+  lineSearchCodes <- c(0, 51, 52) # converged, or stopped by the line search at the best setting reached
   for (s in startRows)
-    best <- keepBetter(runOptim(par = startPoints[s, ], fn = negDesirability, method = "L-BFGS-B", lower = lower, upper = upper))
+    best <- keepBetter(runOptim(par = startPoints[s, ], fn = negDesirability, method = "L-BFGS-B", lower = lower, upper = upper,
+                                usableCodes = lineSearchCodes))
 
   # Step 2: nothing acceptable reached from the design points. All desirabilities are 0 there, so the design points closest to
   # the acceptable region are the starts. From the point each start reaches, the desirability is maximized (little cost while it
@@ -1610,9 +1996,11 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     if (!is.null(best) && best$value < 0) break
     startDistance <- vapply(seq_len(nrow(startPoints)), function(s) distanceToBounds(startPoints[s, ], margin), numeric(1))
     for (s in order(startDistance)[seq_len(min(nStarts, nrow(startPoints)))]) { # order() keeps ties in design order
-      nearest <- runOptim(par = startPoints[s, ], fn = distanceToBounds, margin = margin, method = "L-BFGS-B", lower = lower, upper = upper)
+      nearest <- runOptim(par = startPoints[s, ], fn = distanceToBounds, margin = margin, method = "L-BFGS-B", lower = lower, upper = upper,
+                          usableCodes = lineSearchCodes)
       if (!is.null(nearest))
-        best <- keepBetter(runOptim(par = nearest$par, fn = negDesirability, method = "L-BFGS-B", lower = lower, upper = upper))
+        best <- keepBetter(runOptim(par = nearest$par, fn = negDesirability, method = "L-BFGS-B", lower = lower, upper = upper,
+                                    usableCodes = lineSearchCodes))
     }
   }
 
@@ -1636,7 +2024,7 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
   }
 
   if (is.null(best))
-    return(list(par = startPoints[1, ], value = NA_real_, failed = TRUE))
+    return(list(par = toFull(startPoints[1, ]), value = NA_real_, failed = TRUE))
   best$failed <- failed
   best$par   <- pmin(pmax(best$par, lower), upper) # L-BFGS-B can overshoot a bound by rounding (1 + 2e-16), which looks like extrapolation
   best$value <- rawNegDesirability(best$par)
@@ -1646,6 +2034,7 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     best$par   <- startPoints[s, ]
     best$value <- rawStartValue[s]
   }
+  best$par <- toFull(best$par)
   return(best)
 }
 
@@ -1777,36 +2166,59 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
 # Desirability function formulas follow Derringer & Suich (1980), Journal of Quality Technology, 12(4), 214-219.
 # roOptionsDf holds the resolved bounds and targets of .doeResolveOptimizerSettings, checked by .doeOptimizerSettingsErrors.
 .calculateDesirability <- function(outcome, roOptionsDf) {
-  outcomeNames <- names(outcome)
-  desiVector   <- c()
-  goals        <- setNames(roOptionsDf$responseOptimizerGoal, roOptionsDf$variable)
-  targets      <- setNames(roOptionsDf$responseOptimizerTarget, roOptionsDf$variable)
-  lowerbounds  <- setNames(roOptionsDf$responseOptimizerLowerBound, roOptionsDf$variable)
-  upperbounds  <- setNames(roOptionsDf$responseOptimizerUpperBound, roOptionsDf$variable)
-  weights      <- setNames(roOptionsDf$responseOptimizerWeight, roOptionsDf$variable)
-  importances  <- setNames(roOptionsDf$responseOptimizerImportance, roOptionsDf$variable)
-
-  for (outcomeName in outcomeNames) {
-    value  <- unname(outcome[outcomeName])
-    lb     <- lowerbounds[[outcomeName]]
-    target <- targets[[outcomeName]]
-    ub     <- upperbounds[[outcomeName]]
-    weight <- weights[[outcomeName]]
-    # the target is checked before the ratios, so a bound equal to the target gives no 0/0
-    desi <- switch(goals[[outcomeName]],
-      "maximize" = if (value < lb) 0 else if (value >= target) 1 else ((value - lb) / (target - lb))^weight,
-      "minimize" = if (value > ub) 0 else if (value <= target) 1 else ((ub - value) / (ub - target))^weight,
-      "target"   = if (value < lb || value > ub) 0 else if (value == target) 1 else if (value < target)
-        ((value - lb) / (target - lb))^weight else ((ub - value) / (ub - target))^weight
-    )
-    desiVector[outcomeName] <- desi
-  }
+  importances <- setNames(roOptionsDf$responseOptimizerImportance, roOptionsDf$variable)
+  desiVector  <- .doeIndividualDesirabilities(outcome, roOptionsDf)
   if (length(outcome) > 1)
     desiVector <- pmax(0, pmin(1, desiVector)) # if compound desirability is calculated out of multiple desirabilities, these should be bound to 0 and 1, else only bound the compound desirability after optimization
 
   importances <- importances / sum(importances) # so it sums up to 1
   compoundDesi <- prod(desiVector^importances)
   return(compoundDesi)
+}
+
+# Individual desirability d of each response (Derringer & Suich, 1980) at the predicted values in outcome: a named vector, or a
+# matrix with one column per response (one row per setting); the result has the same shape and names. Between the bound and
+# the target, d = (distance from the bound / distance from the bound to the target)^weight; d is 0 beyond a bound and 1 at
+# or beyond the target of maximize and minimize. NA predictions give NA.
+.doeIndividualDesirabilities <- function(outcome, roOptionsDf) {
+  settings <- function(response) roOptionsDf[roOptionsDf$variable == response, , drop = FALSE][1, ]
+  if (is.matrix(outcome)) {
+    for (response in colnames(outcome))
+      outcome[, response] <- .doeIndividualDesirability(outcome[, response], settings(response))
+    return(outcome)
+  }
+  desirability <- vapply(names(outcome), function(response) .doeIndividualDesirability(unname(outcome[response]), settings(response)), numeric(1))
+  return(desirability)
+}
+
+# Individual desirability of the values of one response; row: its resolved optimizer settings (.doeResolveOptimizerSettings)
+.doeIndividualDesirability <- function(value, row) {
+  lb     <- row$responseOptimizerLowerBound
+  target <- row$responseOptimizerTarget
+  ub     <- row$responseOptimizerUpperBound
+  weight <- row$responseOptimizerWeight
+  # the target is checked before the ratios, so a bound equal to the target gives no 0/0 (ifelse() computes all branches,
+  # but only returns the selected one)
+  switch(row$responseOptimizerGoal,
+    "maximize" = ifelse(value < lb, 0, ifelse(value >= target, 1, ((value - lb) / (target - lb))^weight)),
+    "minimize" = ifelse(value > ub, 0, ifelse(value <= target, 1, ((ub - value) / (ub - target))^weight)),
+    "target"   = ifelse(value < lb | value > ub, 0, ifelse(value == target, 1, ifelse(value < target,
+      ((value - lb) / (target - lb))^weight, ((ub - value) / (ub - target))^weight)))
+  )
+}
+
+# Composite desirability of a matrix of individual desirabilities (one column per response, one row per setting): the weighted
+# geometric mean with the importances, normalized to sum to 1, as weights. As in .calculateDesirability, the individual
+# desirabilities are bounded to [0, 1] when there is more than one response.
+.doeCompositeDesirabilities <- function(desirabilities, roOptionsDf) {
+  importances <- setNames(roOptionsDf$responseOptimizerImportance, roOptionsDf$variable)[colnames(desirabilities)]
+  importances <- importances / sum(importances)
+  if (ncol(desirabilities) > 1)
+    desirabilities[] <- pmax(0, pmin(1, desirabilities))
+  composite <- rep(1, nrow(desirabilities))
+  for (j in seq_len(ncol(desirabilities)))
+    composite <- composite * desirabilities[, j]^importances[[j]]
+  return(composite)
 }
 
 # Lower bound, target and upper bound of each response as used by the desirability: the entered values, or the
@@ -1858,6 +2270,106 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
            roOptionsDf$variable[outside],
            .doeFormatOptimizerValue(roOptionsDf$responseOptimizerLowerBound[outside]),
            .doeFormatOptimizerValue(roOptionsDf$responseOptimizerUpperBound[outside]))
+}
+
+# A single number typed in a text field. A comma is read as the decimal mark when the text has no period ("1,5" is 1.5).
+# NA when the text is empty or not a single finite number.
+.doeParseNumber <- function(text) {
+  text <- trimws(as.character(unlist(text)))
+  if (length(text) != 1 || is.na(text) || text == "")
+    return(NA_real_)
+  if (!grepl(".", text, fixed = TRUE))
+    text <- sub(",", ".", text, fixed = TRUE)
+  value <- suppressWarnings(as.numeric(text))
+  if (is.finite(value)) value else NA_real_
+}
+
+# Whether a number typed with a decimal comma looks like one with thousands separators (1,000 or -12,500): the comma is then
+# ambiguous. A leading 0 (0,125) or a number of decimals other than three (1,25) is not ambiguous.
+.doeThousandsLike <- function(text) {
+  grepl("^[-+]?[1-9][0-9]{0,2}(,[0-9]{3})+$", trimws(text))
+}
+
+# A list of numbers typed in a text field: separated by semicolons when the text has one (then a comma is a decimal mark,
+# "1,5; 2" is 1.5 and 2), otherwise by commas ("1.5, 2"); spaces also separate. numeric(0) for an empty text, NULL when an
+# entry is not a number.
+.doeParseNumberList <- function(text) {
+  text <- trimws(as.character(unlist(text)))
+  if (length(text) != 1 || is.na(text) || text == "")
+    return(numeric(0))
+  separator <- if (grepl(";", text, fixed = TRUE)) "[;[:space:]]+" else "[,[:space:]]+"
+  entries   <- strsplit(text, separator)[[1]]
+  entries   <- entries[entries != ""]
+  values    <- vapply(entries, .doeParseNumber, numeric(1), USE.NAMES = FALSE)
+  if (anyNA(values)) NULL else values
+}
+
+# Region of the continuous factors that the optimizer searches: per factor the entered lower and upper bound, or the observed
+# minimum or maximum of the factor where a bound is empty (factors without an entry: the observed range). A factor with equal
+# bounds is held fixed at that value. restricted: whether any bound was entered; outside: factors whose bounds lie outside the
+# observed range (allowed, the optimizer then extrapolates); errors: entries that are not numbers or a lower above an upper bound.
+.doeOptimizerSearchRegion <- function(entries, dataset, continuousPredictors) {
+  continuousPredictors <- unlist(continuousPredictors)
+  continuousPredictors <- continuousPredictors[continuousPredictors != ""]
+  observedMin <- vapply(continuousPredictors, function(factor) min(dataset[[factor]]), numeric(1))
+  observedMax <- vapply(continuousPredictors, function(factor) max(dataset[[factor]]), numeric(1))
+  lower       <- observedMin
+  upper       <- observedMax
+  enteredLower <- enteredUpper <- stats::setNames(rep(FALSE, length(continuousPredictors)), continuousPredictors)
+  errors       <- character(0)
+  for (entry in entries) {
+    factor <- as.character(entry[["variable"]])
+    if (!factor %in% continuousPredictors)
+      next
+    for (side in c("lower", "upper")) {
+      text  <- trimws(as.character(entry[[if (side == "lower") "lowerSearchBound" else "upperSearchBound"]]))
+      if (text == "")
+        next
+      if (.doeThousandsLike(text)) {
+        errors <- c(errors, if (side == "lower")
+          gettextf("Search region of %1$s: the lower bound '%2$s' is ambiguous, because its comma can be a decimal mark or a thousands separator. Thousands separators are not allowed: enter the number without one (e.g., 1000), or with a period as the decimal mark (e.g., 1.000).", factor, text)
+          else gettextf("Search region of %1$s: the upper bound '%2$s' is ambiguous, because its comma can be a decimal mark or a thousands separator. Thousands separators are not allowed: enter the number without one (e.g., 1000), or with a period as the decimal mark (e.g., 1.000).", factor, text))
+        next
+      }
+      value <- .doeParseNumber(text)
+      if (is.na(value)) {
+        errors <- c(errors, if (side == "lower")
+          gettextf("Search region of %1$s: the lower bound '%2$s' is not a number.", factor, text)
+          else gettextf("Search region of %1$s: the upper bound '%2$s' is not a number.", factor, text))
+        next
+      }
+      if (side == "lower") {
+        lower[[factor]]        <- value
+        enteredLower[[factor]] <- TRUE
+      } else {
+        upper[[factor]]        <- value
+        enteredUpper[[factor]] <- TRUE
+      }
+    }
+  }
+  reversed <- continuousPredictors[lower > upper]
+  for (factor in reversed)
+    errors <- c(errors, gettextf("Search region of %1$s: the lower bound (%2$s) is above the upper bound (%3$s).",
+                                 factor, .doeFormatOptimizerValue(lower[[factor]]), .doeFormatOptimizerValue(upper[[factor]])))
+  if (any(!(enteredLower & enteredUpper)[reversed]))
+    errors <- c(errors, gettext("An empty search bound is the observed minimum or maximum of the factor."))
+  entered <- enteredLower | enteredUpper
+  list(lower = lower, upper = upper, entered = entered, restricted = any(entered), fixed = lower == upper & entered,
+       outside = continuousPredictors[lower < observedMin | upper > observedMax], errors = errors)
+}
+
+# Footnote of the solution table that states the restricted search region
+.doeSearchRegionNote <- function(region) {
+  factors <- names(region[["lower"]])
+  parts   <- vapply(factors, function(factor) {
+    if (region[["fixed"]][[factor]])
+      gettextf("%1$s fixed at %2$s", factor, .doeFormatOptimizerValue(region[["lower"]][[factor]]))
+    else
+      gettextf("%1$s from %2$s to %3$s", factor, .doeFormatOptimizerValue(region[["lower"]][[factor]]),
+               .doeFormatOptimizerValue(region[["upper"]][[factor]]))
+  }, character(1))
+  gettextf("The search was restricted to this region of the continuous factors (empty bounds are the observed range): %s.",
+           paste(parts, collapse = "; "))
 }
 
 # Six significant digits, never scientific: distinguishes close bounds (10.004 vs 10) and keeps 100000 readable.

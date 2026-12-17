@@ -127,3 +127,82 @@ test_that("Contour plots cannot be held at the stationary point of a model witho
                      "The factors cannot be held at the stationary point, because canonical analysis is not available: the model has no squared terms of continuous factors, so it does not describe a second-order surface.")
   }
 })
+
+#### Search region and confirmation runs of the response optimizer ####
+mouldingOptimizer <- function(searchRegion = list(), confirmation = NULL) {
+  options <- mouldingOptions()
+  options$responsesResponseOptimizer <- list(list(variable = "Strength", responseOptimizerGoal = "maximize",
+                                                  responseOptimizerImportance = 1, responseOptimizerLowerBound = 0,
+                                                  responseOptimizerTarget = 0.5, responseOptimizerUpperBound = 1,
+                                                  responseOptimizerWeight = 1))
+  options$optimizationSearchRegion <- searchRegion
+  if (!is.null(confirmation)) {
+    options$confirmationRuns       <- TRUE
+    options$confirmationRunsValues <- list(list(variable = "Strength", observedValues = confirmation))
+  }
+  set.seed(123)
+  doeRun(mouldingData, options, view = FALSE)
+}
+searchRegionError <- function(...) {
+  bounds <- list(...)
+  region <- lapply(names(bounds), function(factor) list(variable = factor, lowerSearchBound = bounds[[factor]][1], upperSearchBound = bounds[[factor]][2]))
+  results <- mouldingOptimizer(region)
+  results[["results"]][["tableRoSettings"]][["error"]][["errorMessage"]]
+}
+
+test_that("Search bounds that are not numbers give an error on the optimizer output", {
+  expect_identical(searchRegionError(InjPress = c("abc", ""), InjTemp = c("", "")),
+                   "Search region of InjPress: the lower bound 'abc' is not a number.")
+  expect_identical(searchRegionError(InjPress = c("", ""), InjTemp = c("90", "1,000.5")),
+                   "Search region of InjTemp: the upper bound '1,000.5' is not a number.")
+})
+
+test_that("A search bound that looks like a number with thousands separators gives an error on the optimizer output", {
+  expect_identical(searchRegionError(InjPress = c("", "1,000"), InjTemp = c("", "")),
+                   paste("Search region of InjPress: the upper bound '1,000' is ambiguous, because its comma can be a decimal mark or a",
+                         "thousands separator. Thousands separators are not allowed: enter the number without one (e.g., 1000), or with a",
+                         "period as the decimal mark (e.g., 1.000)."))
+})
+
+test_that("A lower search bound above the upper bound gives an error on the optimizer output", {
+  expect_identical(searchRegionError(InjPress = c("120", "100"), InjTemp = c("", "")),
+                   "Search region of InjPress: the lower bound (120) is above the upper bound (100).")
+  # an empty upper bound is the observed maximum (150)
+  expect_identical(searchRegionError(InjPress = c("160", ""), InjTemp = c("", "")),
+                   paste("Search region of InjPress: the lower bound (160) is above the upper bound (150).",
+                         "An empty search bound is the observed minimum or maximum of the factor."))
+})
+
+test_that("Valid search bounds, with a decimal comma, give no error", {
+  results <- mouldingOptimizer(list(list(variable = "InjPress", lowerSearchBound = "80,5", upperSearchBound = "120"),
+                                    list(variable = "InjTemp", lowerSearchBound = "", upperSearchBound = "")))
+  expect_null(results[["results"]][["tableRoSettings"]][["error"]])
+  solution <- results[["results"]][["tableRoSolution"]][["data"]][[1]]
+  expect_gte(solution[["InjPress"]], 80.5)
+  expect_lte(solution[["InjPress"]], 120)
+})
+
+test_that("Observed values of confirmation runs that are not numbers give an error naming the response", {
+  results <- mouldingOptimizer(confirmation = "30, 31x")
+  table   <- results[["results"]][["tableRoConfirmation"]]
+  expect_identical(table[["error"]][["errorMessage"]],
+                   "Confirmation runs of Strength: enter numbers separated by commas, or by semicolons when a comma is the decimal mark (e.g., 1.5, 2 or 1,5; 2).")
+  results <- mouldingOptimizer(confirmation = "30,5; 31")
+  expect_null(results[["results"]][["tableRoConfirmation"]][["error"]])
+  expect_equal(results[["results"]][["tableRoConfirmation"]][["data"]][[1]][["observedMean"]], 30.75)
+})
+
+test_that("An ambiguous comma in the observed values gives an error", {
+  ambiguous <- paste("Confirmation runs of Strength: a comma is ambiguous here. Without a semicolon, commas or spaces separate the runs",
+                     "and the decimal mark is a period (e.g., 449.5, 450.2), so a comma between two digits is not allowed. With a comma",
+                     "as the decimal mark, separate the runs by semicolons (e.g., 449,5; 450,2, or 449,5; for a single run).",
+                     "Thousands separators are not allowed.")
+  for (confirmation in c("30,5", "30.5, 31,2", "1,000; 31")) {
+    results <- mouldingOptimizer(confirmation = confirmation)
+    expect_identical(results[["results"]][["tableRoConfirmation"]][["error"]][["errorMessage"]], ambiguous)
+  }
+  results <- mouldingOptimizer(confirmation = "30,5;")
+  expect_null(results[["results"]][["tableRoConfirmation"]][["error"]])
+  expect_equal(results[["results"]][["tableRoConfirmation"]][["data"]][[1]][["observedMean"]], 30.5)
+  expect_identical(results[["results"]][["tableRoConfirmation"]][["data"]][[1]][["runs"]], 1L)
+})

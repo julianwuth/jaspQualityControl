@@ -33,6 +33,9 @@
 #'   \item \code{"automatic"}: Attempts to automatically detect the low and high levels by taking the minimum and maximum for continuous factors, and by ordering discrete factors alphabetically. For response surface designs, this might recognize alpha values as low/high levels. In this case, specify the cube levels manually. The Factor Coding table reports any non-identity coding used.
 #'   \item \code{"manual"}: Shows all factors in the analysis to allow for manual specification of the low and high levels.
 #' }
+#' @param confirmationRuns, Compare confirmation runs, made at the best solution found (or at the manually set factor levels), with the model. For each response, the table shows the predicted response, the prediction interval for the mean of the m confirmation runs (variance σ²/m + SE(fit)²), m, the observed mean, the difference between the observed mean and the prediction, and whether the observed mean lies within the interval. An observed mean outside the interval suggests that the model does not predict the response well at these settings. Responses without observed values get the interval for a single run.
+#'    Defaults to \code{FALSE}.
+#' @param confirmationRunsValues, The observed values of the confirmation runs of each response, one value per run. Without a semicolon, commas or spaces separate the values and the decimal mark is a period (e.g., 449.5, 450.2); a comma between two digits (e.g., 449,5) is then ambiguous and gives an error. With a comma as the decimal mark, separate the values by semicolons; spaces also separate (e.g., 449,5; 450,2, or 449,5; for a single run). Thousands separators are not allowed. Leave the field empty for a response without confirmation runs.
 #' @param continuousFactorsFactorial, The columns corresponding to the continuous factors in the design.
 #' @param continuousFactorsResponseSurface, The columns corresponding to the continuous factors in the design.
 #' @param contourSurfacePlot, Show contour (2D) or surface (3D) plots of the predicted response.
@@ -80,14 +83,20 @@
 #' @param modelTerms, Allows manually defining the main effects and interactions in the model.
 #' @param normalEffectsPlot, Show a normal probability plot of the standardized effects. The cutoff uses α = .05 independently of coefficient confidence intervals. For a saturated model (no error degrees of freedom) with orthogonal two-level effects of equal precision, the plot shows the effects with a reference line based on Lenth's (1989) approximate pseudo standard error, and effects larger than its margin of error are marked significant; other saturated models give an error.
 #'    Defaults to \code{FALSE}.
+#' @param optimizationDesirabilityHeatmap, Show a heatmap of the composite desirability over the search region of two continuous factors. The other factors are held at the best solution found, which is marked in red. Needs at least two continuous factors.
+#'    Defaults to \code{FALSE}.
+#' @param optimizationHeatmapGridPoints, Number of points per axis at which the composite desirability is calculated (10 to 200).
+#' @param optimizationHeatmapHorizontalFactor, The continuous factor on the horizontal axis of the heatmap.
+#' @param optimizationHeatmapVerticalFactor, The continuous factor on the vertical axis of the heatmap; it must differ from the factor on the horizontal axis.
 #' @param optimizationIntervals, Predicted response at the selected (or manually set) factor levels, with the confidence interval for the mean response and the prediction interval for a single new run. Blocks are averaged out; covariates are held at their mean.
 #'    Defaults to \code{FALSE}.
-#' @param optimizationIntervalsLevel, Confidence level of the intervals.
+#' @param optimizationIntervalsLevel, Confidence level of the confidence and prediction intervals and of the intervals of the confirmation runs.
 #' @param optimizationPlot, Show a matrix of plots with one column per factor. The top row shows the composite desirability, the other rows one per response. Each plot varies one factor while the other factors are held at the selected (or manually set) levels, which are marked in red.
 #'    Defaults to \code{TRUE}.
 #' @param optimizationPlotCustomParameters, Draw the optimization plot at manually entered factor levels instead of the best solution found. Enter a value for every factor; discrete factors need one of their observed levels.
 #'    Defaults to \code{FALSE}.
 #' @param optimizationPlotPredictionType, What the response rows of the optimization plot show: the predicted response or its individual desirability.
+#' @param optimizationSearchRegion, Restrict the search of the continuous factors to a region, in the units of the data (uncoded). Enter a lower and an upper bound per factor; an empty bound is the observed minimum or maximum of the factor. Equal bounds hold the factor fixed at that value. Bounds outside the observed range are allowed, but the solution then extrapolates the model; a note says so. Each bound is one number. The decimal mark is a period, or a comma when the number has no period (e.g., 0,5). Thousands separators are not allowed: a number such as 1,000, whose comma could be either, gives an error. Discrete factors are always searched over all their levels.
 #' @param optimizationSolutionTable, Show the optimizer settings per response and the best solution found: the factor levels with the highest composite desirability found, that desirability, and the predicted (fitted) responses at these levels.
 #'    Defaults to \code{TRUE}.
 #' @param order, The highest order of the interactions to include. For example, 2 includes all two-way interactions.
@@ -163,6 +172,8 @@ doeAnalysis <- function(
           codeFactors = TRUE,
           codeFactorsManualTable = list(optionKey = "predictors", types = list(), value = list()),
           codeFactorsMethod = "automatic",
+          confirmationRuns = FALSE,
+          confirmationRunsValues = list(optionKey = "variable", types = list(), value = list()),
           continuousFactorsFactorial = list(types = list(), value = list()),
           continuousFactorsResponseSurface = list(types = list(), value = list()),
           contourSurfacePlot = FALSE,
@@ -189,12 +200,17 @@ doeAnalysis <- function(
           mainEffectsPlot = FALSE,
           modelTerms = list(optionKey = "components", types = list(), value = list()),
           normalEffectsPlot = FALSE,
+          optimizationDesirabilityHeatmap = FALSE,
+          optimizationHeatmapGridPoints = 50,
+          optimizationHeatmapHorizontalFactor = list(types = "unknown", value = ""),
+          optimizationHeatmapVerticalFactor = list(types = "unknown", value = ""),
           optimizationIntervals = FALSE,
           optimizationIntervalsLevel = 0.95,
           optimizationPlot = TRUE,
           optimizationPlotCustomParameterValues = list(optionKey = "variable", types = list(), value = list()),
           optimizationPlotCustomParameters = FALSE,
           optimizationPlotPredictionType = "response",
+          optimizationSearchRegion = list(optionKey = "variable", types = list(), value = list()),
           optimizationSolutionTable = TRUE,
           order = 2,
           plotFitted = FALSE,
@@ -241,7 +257,7 @@ doeAnalysis <- function(
       jaspBase::storeDataSet(data)
    }
 
-   optionsWithFormula <- c("blocksFactorial", "blocksResponseSurface", "codeFactorsManualTable", "continuousFactorsFactorial", "continuousFactorsResponseSurface", "contourSurfacePlotHoldValues", "contourSurfacePlotVariables", "covariates", "dependentFactorial", "dependentResponseSurface", "designType", "fixedFactorsFactorial", "fixedFactorsResponseSurface", "histogramBinWidthType", "modelTerms", "optimizationPlotCustomParameterValues", "optimizationPlotPredictionType", "responsesResponseOptimizer", "ridgeAnalysisGoal", "rsmPredefinedTerms", "squaredTerms", "stepwiseMethodFactorial", "stepwiseMethodResponseSurface", "sumOfSquaresType")
+   optionsWithFormula <- c("blocksFactorial", "blocksResponseSurface", "codeFactorsManualTable", "confirmationRunsValues", "continuousFactorsFactorial", "continuousFactorsResponseSurface", "contourSurfacePlotHoldValues", "contourSurfacePlotVariables", "covariates", "dependentFactorial", "dependentResponseSurface", "designType", "fixedFactorsFactorial", "fixedFactorsResponseSurface", "histogramBinWidthType", "modelTerms", "optimizationHeatmapHorizontalFactor", "optimizationHeatmapVerticalFactor", "optimizationPlotCustomParameterValues", "optimizationPlotPredictionType", "optimizationSearchRegion", "responsesResponseOptimizer", "ridgeAnalysisGoal", "rsmPredefinedTerms", "squaredTerms", "stepwiseMethodFactorial", "stepwiseMethodResponseSurface", "sumOfSquaresType")
    for (name in optionsWithFormula) {
       if ((name %in% optionsWithFormula) && inherits(options[[name]], "formula")) options[[name]] = jaspBase::jaspFormula(options[[name]], data)   }
 

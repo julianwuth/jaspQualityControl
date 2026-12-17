@@ -27,6 +27,7 @@ Form
 				+ "---\n"
 				+ "## " + qsTr("References") + "\n"
 				+ "- Box, G. E. P., Hunter, J. S., & Hunter, W. G. (2005). *Statistics for experimenters: Design, innovation, and discovery* (2nd ed.). Wiley." + "\n"
+				+ "- Derringer, G., & Suich, R. (1980). Simultaneous optimization of several response variables. *Journal of Quality Technology, 12*(4), 214-219." + "\n"
 				+ "- Fox, J., & Weisberg, S. (2019). *An R companion to applied regression* (3rd ed.). Sage." + "\n"
 				+ "- Langsrud, Ø. (2003). ANOVA for unbalanced data: Use Type II instead of Type III sums of squares. *Statistics and Computing, 13*(2), 163-167." + "\n"
 				+ "- Lenth, R. V. (1989). Quick and easy analysis of unreplicated factorials. *Technometrics, 31*(4), 469-473." + "\n"
@@ -758,7 +759,7 @@ Form
 	{
 		title: qsTr("Response optimizer")
 		columns: 2
-		info: qsTr("Searches for factor settings with high composite desirability. Continuous factors are searched within their observed ranges; all combinations of discrete levels are tried. The numerical search does not guarantee a global optimum. Combinations within the factor ranges can lie outside the sampled design region.")
+		info: qsTr("Searches for factor settings with high composite desirability (Derringer & Suich, 1980). Continuous factors are searched within their observed ranges, or within a restricted search region in which factors can also be held fixed; all combinations of discrete levels are tried. The numerical search does not guarantee a global optimum. Combinations within the factor ranges can lie outside the sampled design region. The best solution found shows the individual desirability of each response next to the composite desirability. A heatmap shows the composite desirability over two factors, and confirmation runs at the solution can be compared with the prediction.")
 
 		VariablesForm
 		{
@@ -884,15 +885,46 @@ Form
 			CheckBox
 			{
 				name:						"optimizationIntervals"
+				id:							optimizationIntervals
 				label:						qsTr("Confidence and prediction intervals")
 				info:						qsTr("Predicted response at the selected (or manually set) factor levels, with the confidence interval for the mean response and the prediction interval for a single new run. Blocks are averaged out; covariates are held at their mean.")
-				childrenOnSameRow:			true
+			}
 
-				CIField
+			CheckBox
+			{
+				name:						"confirmationRuns"
+				id:							confirmationRuns
+				label:						qsTr("Confirmation runs")
+				info:						qsTr("Compare confirmation runs, made at the best solution found (or at the manually set factor levels), with the model. For each response, the table shows the predicted response, the prediction interval for the mean of the m confirmation runs (variance σ²/m + SE(fit)²), m, the observed mean, the difference between the observed mean and the prediction, and whether the observed mean lies within the interval. An observed mean outside the interval suggests that the model does not predict the response well at these settings. Responses without observed values get the interval for a single run.")
+				checked:					false
+
+				VariablesList
 				{
-					name:					"optimizationIntervalsLevel"
-					info:					qsTr("Confidence level of the intervals.")
+					name:					"confirmationRunsValues"
+					label:					qsTr("Response")
+					info:					qsTr("The observed values of the confirmation runs of each response, one value per run. Without a semicolon, commas or spaces separate the values and the decimal mark is a period (e.g., 449.5, 450.2); a comma between two digits (e.g., 449,5) is then ambiguous and gives an error. With a comma as the decimal mark, separate the values by semicolons; spaces also separate (e.g., 449,5; 450,2, or 449,5; for a single run). Thousands separators are not allowed. Leave the field empty for a response without confirmation runs.")
+					source:					"responsesResponseOptimizer"
+					listViewType:			JASP.AssignedVariables
+					draggable:				false
+					preferredHeight:		jaspTheme.smallDefaultVariablesFormHeight
+					rowComponentTitle:		qsTr("Observed values")
+					rowComponent: TextField
+					{
+						name:				"observedValues"
+						fieldWidth:			120
+						defaultValue:		""
+						infoLabel:			qsTr("Observed values")
+						info:				qsTr("The observed values of the confirmation runs of this response: separated by commas with a period as the decimal mark (e.g., 449.5, 450.2), or by semicolons with a comma as the decimal mark (e.g., 449,5; 450,2). Empty: no confirmation runs.")
+					}
 				}
+			}
+
+			CIField
+			{
+				name:						"optimizationIntervalsLevel"
+				label:						qsTr("Interval level")
+				info:						qsTr("Confidence level of the confidence and prediction intervals and of the intervals of the confirmation runs.")
+				enabled:					optimizationIntervals.checked || confirmationRuns.checked
 			}
 
 			CheckBox
@@ -938,6 +970,42 @@ Form
 					rowComponent: 		TextField { name: "value"; fieldWidth: 40; defaultValue: ""}
 				}
 			}
+
+			CheckBox
+			{
+				name:						"optimizationDesirabilityHeatmap"
+				label:						qsTr("Desirability heatmap")
+				info:						qsTr("Show a heatmap of the composite desirability over the search region of two continuous factors. The other factors are held at the best solution found, which is marked in red. Needs at least two continuous factors.")
+				checked:					false
+
+				DropDown
+				{
+					name:					"optimizationHeatmapHorizontalFactor"
+					label:					qsTr("Horizontal axis")
+					info:					qsTr("The continuous factor on the horizontal axis of the heatmap.")
+					source:					designType.currentValue == "factorialDesign" ? ["continuousFactorsFactorial"] : ["continuousFactorsResponseSurface"]
+					indexDefaultValue:		0
+				}
+
+				DropDown
+				{
+					name:					"optimizationHeatmapVerticalFactor"
+					label:					qsTr("Vertical axis")
+					info:					qsTr("The continuous factor on the vertical axis of the heatmap; it must differ from the factor on the horizontal axis.")
+					source:					designType.currentValue == "factorialDesign" ? ["continuousFactorsFactorial"] : ["continuousFactorsResponseSurface"]
+					indexDefaultValue:		1
+				}
+
+				IntegerField
+				{
+					name:					"optimizationHeatmapGridPoints"
+					label:					qsTr("Grid points per axis")
+					info:					qsTr("Number of points per axis at which the composite desirability is calculated (10 to 200).")
+					defaultValue:			50
+					min:					10
+					max:					200
+				}
+			}
 		}
 
 		Group
@@ -960,6 +1028,38 @@ Form
 				label:						qsTr("Set all targets manually")
 				info:						qsTr("Use the entered targets for the goals maximize and minimize instead of the maximum or minimum of the observed responses.")
 				checked:					false
+			}
+
+			VariablesList
+			{
+				name:						"optimizationSearchRegion"
+				label:						qsTr("Search region")
+				info:						qsTr("Restrict the search of the continuous factors to a region, in the units of the data (uncoded). Enter a lower and an upper bound per factor; an empty bound is the observed minimum or maximum of the factor. Equal bounds hold the factor fixed at that value. Bounds outside the observed range are allowed, but the solution then extrapolates the model; a note says so. Each bound is one number. The decimal mark is a period, or a comma when the number has no period (e.g., 0,5). Thousands separators are not allowed: a number such as 1,000, whose comma could be either, gives an error. Discrete factors are always searched over all their levels.")
+				source:						designType.currentValue == "factorialDesign" ? ["continuousFactorsFactorial"] : ["continuousFactorsResponseSurface"]
+				listViewType:				JASP.AssignedVariables
+				draggable:					false
+				preferredHeight:			jaspTheme.smallDefaultVariablesFormHeight
+				rowComponentTitle:			qsTr("Lower / upper bound")
+				rowComponent: Row
+				{
+					spacing: 4
+					TextField
+					{
+						name:				"lowerSearchBound"
+						fieldWidth:			50
+						placeholderText:	qsTr("min")
+						infoLabel:			qsTr("Lower")
+						info:				qsTr("Lower bound of the search for this factor, one number (decimal mark: a period, or a comma when there is no period; no thousands separators); empty: the observed minimum.")
+					}
+					TextField
+					{
+						name:				"upperSearchBound"
+						fieldWidth:			50
+						placeholderText:	qsTr("max")
+						infoLabel:			qsTr("Upper")
+						info:				qsTr("Upper bound of the search for this factor, one number (decimal mark: a period, or a comma when there is no period; no thousands separators); empty: the observed maximum.")
+					}
+				}
 			}
 		}
 	}

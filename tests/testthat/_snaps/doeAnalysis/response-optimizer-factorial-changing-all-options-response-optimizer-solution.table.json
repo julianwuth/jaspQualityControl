@@ -2,10 +2,12 @@
   "casesAcrossColumns": false,
   "data": [
     {
+      "Density_desirability": 0.9210591586998138,
       "Density_fit": 0.598,
       "InjPress": 75,
       "InjTemp": 100,
       "Material": "Formula2",
+      "Strength_desirability": 0.7582028596381578,
       "Strength_fit": 32.406,
       "desi": 0.8773280170398797
     }
@@ -27,6 +29,20 @@
         "format": "sf:4;dp:3",
         "name": "desi",
         "title": "Composite desirability",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "Strength_desirability",
+        "overTitle": "Individual desirability",
+        "title": "Strength",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "Density_desirability",
+        "overTitle": "Individual desirability",
+        "title": "Density",
         "type": "number"
       },
       {

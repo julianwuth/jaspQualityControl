@@ -2,10 +2,12 @@
   "casesAcrossColumns": false,
   "data": [
     {
+      "Cost_desirability": 0.821123104954713,
       "Cost_fit": 59.506,
       "Nozzle": "1",
       "Pressure": 10,
       "Speed": 117.042,
+      "Syruploss_desirability": 0.9969312844099667,
       "Syruploss_fit": -66.38,
       "desi": 0.9047669930325718
     }
@@ -27,6 +29,20 @@
         "format": "sf:4;dp:3",
         "name": "desi",
         "title": "Composite desirability",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "Syruploss_desirability",
+        "overTitle": "Individual desirability",
+        "title": "Syruploss",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "Cost_desirability",
+        "overTitle": "Individual desirability",
+        "title": "Cost",
         "type": "number"
       },
       {

@@ -5,6 +5,7 @@
       "Nozzle": "1",
       "Pressure": 10,
       "Speed": 119.405,
+      "Syruploss_desirability": 1,
       "Syruploss_fit": -67.124,
       "desi": 1
     }
@@ -26,6 +27,13 @@
         "format": "sf:4;dp:3",
         "name": "desi",
         "title": "Composite desirability",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "Syruploss_desirability",
+        "overTitle": "Individual desirability",
+        "title": "Syruploss",
         "type": "number"
       },
       {

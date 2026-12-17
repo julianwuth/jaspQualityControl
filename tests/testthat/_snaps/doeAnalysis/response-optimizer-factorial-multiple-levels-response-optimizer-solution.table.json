@@ -5,19 +5,12 @@
       "A": "3",
       "B": "3",
       "C": 50,
+      "Result_desirability": 0.9433887051607542,
       "Result_fit": 116.054,
       "desi": 0.9433887051607542
     }
   ],
-  "footnotes": [
-    {
-      "cols": null,
-      "myOrder": 0,
-      "rows": null,
-      "symbol": "<em>Note.<\/em>",
-      "text": "Some optimization runs failed; the best solution found is shown."
-    }
-  ],
+  "footnotes": [],
   "name": "tableRoSolution",
   "overTitle": false,
   "schema": {
@@ -26,6 +19,13 @@
         "format": "sf:4;dp:3",
         "name": "desi",
         "title": "Composite desirability",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "Result_desirability",
+        "overTitle": "Individual desirability",
+        "title": "Result",
         "type": "number"
       },
       {
