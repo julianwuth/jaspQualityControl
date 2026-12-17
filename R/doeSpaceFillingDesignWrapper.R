@@ -23,9 +23,9 @@
 #'
 #' @param actualExporter, Check to save the design to the specified file.
 #'    Defaults to \code{FALSE}.
-#' @param codedOutput, Show and save the factor levels in coded units, i.e. on the unit interval from 0 (low) to 1 (high), instead of in the units of the factors. Applies to the design table, the space-filling plot and the saved worksheet.
+#' @param codedOutput, Show and save the factor levels on the unit interval from 0 (low) to 1 (high), instead of in the units of the factors. Note that these are not the coded levels −1 and +1 of factorial designs. Applies to the design table, the space-filling plot and the saved worksheet.
 #'    Defaults to \code{FALSE}.
-#' @param designCriteriaTable, Show the smallest Euclidean distance between two runs and the largest absolute correlation between two factors, both computed in coded units (every factor scaled to the interval from 0 to 1). A good space-filling design has a large minimum distance and correlations near 0. For a maximin design, the values of the random Latin hypercube from which the search started are shown as well.
+#' @param designCriteriaTable, Show the smallest Euclidean distance between two runs and the largest absolute correlation between two factors, both computed with every factor scaled to the unit interval [0, 1]. A good space-filling design has a large minimum distance and correlations near 0. For a maximin design, the values of the random Latin hypercube from which the search started are shown as well.
 #'    Defaults to \code{TRUE}.
 #' @param displayDesign, Display the design table in the output.
 #'    Defaults to \code{TRUE}.
@@ -34,7 +34,7 @@
 #' @param lhsPointPosition, Select where the run lies within its interval of each factor.
 #' \itemize{
 #'   \item \code{"random"}: A random position within the interval, as in Latin hypercube sampling.
-#'   \item \code{"midpoint"}: The midpoint of the interval (centred Latin hypercube). The factor levels are then the N equally spaced values (i − 0.5) / N in coded units, which are easier to set.
+#'   \item \code{"midpoint"}: The midpoint of the interval (centred Latin hypercube). The factor levels are then the N equally spaced values (i − 0.5) / N on the unit interval [0, 1], which are easier to set.
 #' }
 #' @param lhsType, Select how the Latin hypercube is constructed.
 #' \itemize{

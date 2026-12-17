@@ -121,16 +121,16 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   list(lower = lower, upper = upper)
 }
 
-# an empty field means the observed minimum or maximum
+# an empty field means the observed minimum or maximum; otherwise a decimal number (no hexadecimal, Inf or NaN)
 .doeSurrogateParseBound <- function(text, observed, inputName, lowerBound) {
-  text <- trimws(text)
+  text <- trimws(gsub("\u2212", "-", text))
   if (text == "")
     return(observed)
-  value <- suppressWarnings(as.numeric(text))
+  value <- if (grepl("^[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][-+]?[0-9]+)?$", text)) as.numeric(text) else NA
   if (is.na(value) || !is.finite(value)) {
     if (lowerBound)
-      .quitAnalysis(gettextf("The lower search bound of %1$s ('%2$s') is not a number.", inputName, text))
-    .quitAnalysis(gettextf("The upper search bound of %1$s ('%2$s') is not a number.", inputName, text))
+      .quitAnalysis(gettextf("The lower search bound of %1$s ('%2$s') is not a finite number. Enter a number such as 0 or 2.5, or leave the field empty for the smallest observed value.", inputName, text))
+    .quitAnalysis(gettextf("The upper search bound of %1$s ('%2$s') is not a finite number. Enter a number such as 10 or 2.5, or leave the field empty for the largest observed value.", inputName, text))
   }
   return(value)
 }
@@ -156,9 +156,22 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   list(A = A, b = b, labels = pieces)
 }
 
+# apply f to the parts of text that are not between backticks (input names between backticks are kept as they are)
+.doeOutsideBackticks <- function(text, f) {
+  quoted <- gregexpr("`[^`]*`", text)
+  regmatches(text, quoted, invert = TRUE) <- list(f(regmatches(text, quoted, invert = TRUE)[[1]]))
+  text
+}
+
 .doeParseOneConstraint <- function(constraint, inputNames) {
-  normalized <- gsub("\u2264", "<=", gsub("\u2265", ">=", constraint))
-  comparison <- gregexpr("<=|>=|==|=<|=>|<|>|=", normalized)[[1]]
+  normalized <- .doeOutsideBackticks(constraint, function(x) gsub("\u2212", "-", gsub("\u2264", "<=", gsub("\u2265", ">=", x))))
+  # the same text with the names between backticks blanked out, to find commas and the comparison outside the names
+  masked <- normalized
+  quoted <- gregexpr("`[^`]*`", masked)
+  regmatches(masked, quoted) <- list(vapply(regmatches(masked, quoted)[[1]], function(name) strrep("_", nchar(name)), character(1)))
+  if (grepl(",", masked, fixed = TRUE))
+    stop(gettextf("The constraint '%s' contains a comma. Separate several constraints by semicolons and use a point as decimal separator, e.g. x1 + x2 <= 2.5; x1 - x2 >= -1.", constraint), call. = FALSE)
+  comparison <- gregexpr("<=|>=|==|=<|=>|<|>|=", masked)[[1]]
   if (comparison[1] == -1 || length(comparison) != 1)
     stop(gettextf("The constraint '%s' needs exactly one comparison, <= or >=, e.g. x1 + x2 <= 5.", constraint), call. = FALSE)
   operator <- regmatches(normalized, list(comparison))[[1]]
@@ -181,8 +194,10 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
 
 .doeTokenizeLinearExpression <- function(text, inputNames, constraint) {
   tokens <- list()
-  # longest names first, so that an input called "x10" is not read as "x1" followed by "0"
-  namesByLength <- inputNames[order(nchar(inputNames), decreasing = TRUE)]
+  # longest names first, so that an input called "x10" is not read as "x1" followed by "0"; a name that is a number is
+  # read as that number, so such an input must be written between backticks
+  isNumber      <- grepl("^([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][-+]?[0-9]+)?$", inputNames)
+  namesByLength <- inputNames[!isNumber][order(nchar(inputNames[!isNumber]), decreasing = TRUE)]
   isNameChar    <- function(ch) grepl("^[[:alnum:]_.]$", ch)
   position      <- 1
   n             <- nchar(text)
@@ -267,7 +282,12 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
     division      <- FALSE
     while (i <= length(tokens)) {
       token <- tokens[[i]]
-      if (expectOperand) {
+      if (expectOperand && token[["type"]] == "operator" && token[["value"]] %in% c("+", "-")) {
+        # sign of a factor, e.g. 2 * -1
+        if (token[["value"]] == "-")
+          factor <- -factor
+        i <- i + 1
+      } else if (expectOperand) {
         if (token[["type"]] == "number") {
           if (division) {
             if (token[["value"]] == 0)
@@ -339,13 +359,33 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   u
 }
 
+# Seeds of the starts of the likelihood optimization: the seed itself and further seeds drawn from it
+.doeSurrogateStartSeeds <- function(seed, numberOfStarts = 5L) {
+  set.seed(seed)
+  c(seed, sample.int(999999L, numberOfStarts - 1L))
+}
+
+# Maximum likelihood fit. km() optimizes the likelihood with BFGS from one start (the best of a few random parameter
+# values), which can end in a local optimum; so the fit is repeated from several random starts and the fit with the
+# highest likelihood is kept. A start that fails (e.g. a numerically singular covariance matrix) is skipped.
 .doeSurrogateKm <- function(u, y, options, seed, covariance = NULL) {
   formula <- if (options[["trendType"]] == "linear") ~. else ~1
   design  <- .doeSurrogateDesignFrame(u)
   if (is.null(covariance)) {
-    set.seed(seed)
-    return(DiceKriging::km(formula = formula, design = design, response = y, covtype = options[["covarianceType"]],
-                           nugget.estim = options[["nuggetEstimate"]], control = list(trace = FALSE)))
+    best      <- NULL
+    lastError <- NULL
+    for (startSeed in .doeSurrogateStartSeeds(seed)) {
+      set.seed(startSeed)
+      model <- try(DiceKriging::km(formula = formula, design = design, response = y, covtype = options[["covarianceType"]],
+                                   nugget.estim = options[["nuggetEstimate"]], control = list(trace = FALSE)), silent = TRUE)
+      if (isTryError(model))
+        lastError <- model
+      else if (is.null(best) || model@logLik > best@logLik)
+        best <- model
+    }
+    if (is.null(best))
+      stop(.extractErrorMessage(lastError), call. = FALSE)
+    return(best)
   }
   # covariance parameters fixed (kriging believer update): no likelihood optimization, trend coefficients by GLS
   DiceKriging::km(formula = formula, design = design, response = y, covtype = options[["covarianceType"]],
@@ -393,9 +433,9 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   x <- as.matrix(dataset[, settings[["inputs"]], drop = FALSE])
   y <- dataset[[options[["response"]]]]
   u <- .doeSurrogateScale(x, settings[["lower"]], settings[["upper"]])
-  model <- try(.doeSurrogateKm(u, y, options, settings[["seed"]]))
+  model <- try(.doeSurrogateKm(u, y, options, settings[["seed"]]), silent = TRUE)
   if (isTryError(model)) {
-    fitState$object <- list(error = gettextf("The Kriging model could not be fitted: %s", .extractErrorMessage(model)))
+    fitState$object <- list(error = .doeSurrogateFitErrorMessage(.extractErrorMessage(model)))
     return()
   }
 
@@ -405,6 +445,14 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   loo <- try(DiceKriging::leaveOneOut.km(model, type = "UK", trend.reestim = TRUE), silent = TRUE)
   fit[["leaveOneOut"]] <- if (isTryError(loo)) NULL else list(mean = as.numeric(loo[["mean"]]), sd = as.numeric(loo[["sd"]]))
   fitState$object <- fit
+}
+
+# A failed Cholesky decomposition ("the leading minor of order ... is not positive") means a numerically singular
+# covariance matrix of the runs: runs (nearly) at the same settings without nugget, or a very smooth covariance
+.doeSurrogateFitErrorMessage <- function(message) {
+  if (grepl("leading minor|not positive|chol", message))
+    return(gettext("The Kriging model could not be fitted: the covariance matrix of the runs is numerically singular. This happens when runs lie very close to each other, or with the Gaussian covariance function and many runs. Select 'Estimate nugget (noisy response)', or choose another covariance function, e.g. Mat\u00e9rn 5/2."))
+  gettextf("The Kriging model could not be fitted: %s", message)
 }
 
 #### Acquisition ####
@@ -434,17 +482,62 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   list(value = value, score = if (options[["goal"]] == "maximize") value else -value)
 }
 
-# Reference value of the improvement: the best observed response. With a nugget the observations are noisy, so the
-# best predicted mean at the runs is used instead.
-.doeSurrogateBestValue <- function(model, u, y, goal) {
-  values <- if (model@covariance@nugget.flag) .doeSurrogatePredict(model, u)[["mean"]] else y
+# Runs that can be the best run so far: inside the search region and satisfying the linear constraints. A run outside
+# them cannot be suggested again, so it must not be the reference value of the improvement either.
+.doeSurrogateAllowedRuns <- function(fit, constraints) {
+  x      <- fit[["x"]]
+  inside <- rowSums(sweep(x, 2, fit[["lower"]], ">=") & sweep(x, 2, fit[["upper"]], "<=")) == ncol(x)
+  inside & .doeConstraintViolation(x, constraints) <= .doeConstraintTolerance(constraints, fit[["lower"]], fit[["upper"]])
+}
+
+# Reference value of the improvement: the best response among the allowed runs. With a nugget the observations are
+# noisy, so the best predicted mean at these runs is used instead. NULL when no run is allowed.
+.doeSurrogateBestValue <- function(model, u, y, goal, allowed) {
+  if (!any(allowed))
+    return(NULL)
+  values <- if (model@covariance@nugget.flag) .doeSurrogatePredict(model, u[allowed, , drop = FALSE])[["mean"]] else y[allowed]
   if (goal == "maximize") max(values) else min(values)
+}
+
+# Suggestions keep at least this Euclidean distance, in scaled inputs (the search region is [0, 1] in every input),
+# from the runs and from each other: otherwise a confidence bound, or an expected improvement that is zero everywhere,
+# can suggest the same setting again, and the kriging believer update then fails
+.doeSurrogateMinimumDistance <- 0.02
+
+# distance of each row of u to the nearest row of points (scaled inputs)
+.doeSurrogateDistance <- function(u, points) {
+  distance <- rep(Inf, nrow(u))
+  for (i in seq_len(nrow(points)))
+    distance <- pmin(distance, sqrt(colSums((t(u) - points[i, ])^2)))
+  distance
+}
+
+# Candidate points: a random Latin hypercube in the search region (scaled inputs), of which the points that satisfy the
+# constraints are kept. When the constraints leave only a small part of the search region, further random points are
+# drawn until at least 100 candidates (or the requested number, if smaller) satisfy them, up to a million points.
+.doeSurrogateCandidates <- function(numberOfCandidates, k, constraints, lower, upper, maximumDraws = 1e6) {
+  tolerance  <- .doeConstraintTolerance(constraints, lower, upper)
+  isFeasible <- function(u) .doeConstraintViolation(.doeSurrogateUnscale(u, lower, upper), constraints) <= tolerance
+  candidates <- .doeLhsRandom(numberOfCandidates, k)
+  candidates <- candidates[isFeasible(candidates), , drop = FALSE]
+  drawn      <- numberOfCandidates
+  target     <- min(numberOfCandidates, 100)
+  batchSize  <- max(numberOfCandidates, 10000)
+  while (nrow(candidates) < target && drawn < maximumDraws) {
+    batch      <- .doeLhsRandom(batchSize, k)
+    candidates <- rbind(candidates, batch[isFeasible(batch), , drop = FALSE])
+    drawn      <- drawn + batchSize
+  }
+  if (nrow(candidates) == 0)
+    stop(gettextf("None of %s random points in the search region satisfies the linear constraints. Check that the constraints and the search bounds leave a feasible region, and narrow the search bounds to it.",
+                  format(drawn, big.mark = ",", scientific = FALSE)), call. = FALSE)
+  list(u = candidates, drawn = drawn)
 }
 
 # Maximize the acquisition over the feasible part of the search region: evaluate the candidates, then polish the best
 # few with L-BFGS-B inside the box; constraint violations are penalized, and a polished point is only used when it is
-# feasible and better than its start.
-.doeSurrogateMaximizeAcquisition <- function(model, best, candidates, fit, constraints, options, numberOfStarts = 3) {
+# feasible, keeps the minimum distance from `points` (runs and earlier suggestions) and is better than its start.
+.doeSurrogateMaximizeAcquisition <- function(model, best, candidates, fit, constraints, options, points, numberOfStarts = 3) {
   lower     <- fit[["lower"]]
   upper     <- fit[["upper"]]
   tolerance <- .doeConstraintTolerance(constraints, lower, upper)
@@ -467,7 +560,8 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
     if (isTryError(polished))
       next
     u <- matrix(polished[["par"]], nrow = 1)
-    if (.doeConstraintViolation(.doeSurrogateUnscale(u, lower, upper), constraints) > tolerance)
+    if (.doeConstraintViolation(.doeSurrogateUnscale(u, lower, upper), constraints) > tolerance ||
+        .doeSurrogateDistance(u, points) < .doeSurrogateMinimumDistance)
       next
     polishedScore <- score(u)
     if (polishedScore > bestScore) {
@@ -481,42 +575,59 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
 
 # One or more suggestions; further suggestions by the kriging believer: the previous suggestion is added to the data
 # with its predicted mean as response, the model is updated with the same covariance parameters, and the acquisition
-# is maximized again (Ginsbourger, Le Riche & Carraro, 2010)
-.doeSurrogateSuggest <- function(fit, constraints, options, seed) {
+# is maximized again (Ginsbourger, Le Riche & Carraro, 2010). Candidates closer than the minimum distance to a run or
+# an earlier suggestion are left out.
+.doeSurrogateSuggest <- function(fit, constraints, options, seed, allowed) {
   model <- fit[["model"]]
   k     <- ncol(fit[["u"]])
 
   set.seed(seed)
-  candidates <- .doeLhsRandom(options[["candidatePoints"]], k)
-  tolerance  <- .doeConstraintTolerance(constraints, fit[["lower"]], fit[["upper"]])
-  feasible   <- .doeConstraintViolation(.doeSurrogateUnscale(candidates, fit[["lower"]], fit[["upper"]]), constraints) <= tolerance
-  if (!any(feasible))
-    stop(gettext("None of the candidate points satisfies the linear constraints. Check that the constraints and the search bounds leave a feasible region, or increase the number of candidate points."), call. = FALSE)
-  candidates <- candidates[feasible, , drop = FALSE]
+  candidateSet <- .doeSurrogateCandidates(options[["candidatePoints"]], k, constraints, fit[["lower"]], fit[["upper"]])
+  candidates   <- candidateSet[["u"]]
+  admissible   <- .doeSurrogateDistance(candidates, fit[["u"]]) >= .doeSurrogateMinimumDistance
+  if (!any(admissible))
+    stop(gettextf("All candidate points lie within a scaled distance of %s of the runs. Widen the search region or the feasible region.",
+                  format(.doeSurrogateMinimumDistance)), call. = FALSE)
+
+  # without allowed runs, the reference value is the best predicted mean in the feasible part of the search region
+  best          <- .doeSurrogateBestValue(model, fit[["u"]], fit[["y"]], options[["goal"]], allowed)
+  bestReference <- if (is.null(best)) "feasibleRegion" else if (model@covariance@nugget.flag) "predictedAtRuns" else "observed"
+  if (is.null(best)) {
+    candidateMeans <- .doeSurrogatePredict(model, candidates)[["mean"]]
+    best <- if (options[["goal"]] == "maximize") max(candidateMeans) else min(candidateMeans)
+  }
 
   covariance   <- .doeSurrogateCovariance(model)
   currentModel <- model
   u            <- fit[["u"]]
   y            <- fit[["y"]]
-  best         <- .doeSurrogateBestValue(model, u, y, options[["goal"]])
   firstBest    <- best
   suggestions  <- matrix(NA_real_, nrow = 0, ncol = k)
   values       <- numeric(0)
-  believerError <- NULL
+  stopReason   <- NULL
   for (j in seq_len(options[["numberOfSuggestions"]])) {
     if (j > 1) {
       newU  <- suggestions[j - 1, , drop = FALSE]
       u     <- rbind(u, newU)
       y     <- c(y, .doeSurrogatePredict(currentModel, newU)[["mean"]])
+      allowed <- c(allowed, TRUE)
+      admissible <- admissible & .doeSurrogateDistance(candidates, newU) >= .doeSurrogateMinimumDistance
+      if (!any(admissible)) {
+        stopReason <- "noCandidate"
+        break
+      }
       updated <- try(.doeSurrogateKm(u, y, options, seed, covariance), silent = TRUE)
       if (isTryError(updated)) {
-        believerError <- .extractErrorMessage(updated)
+        stopReason <- "believer"
         break
       }
       currentModel <- updated
-      best         <- .doeSurrogateBestValue(currentModel, u, y, options[["goal"]])
+      best         <- .doeSurrogateBestValue(currentModel, u, y, options[["goal"]], allowed)
+      # without allowed runs, the reference stays at least the best predicted mean in the feasible region
+      if (bestReference == "feasibleRegion")
+        best <- if (options[["goal"]] == "maximize") max(best, firstBest) else min(best, firstBest)
     }
-    step        <- .doeSurrogateMaximizeAcquisition(currentModel, best, candidates, fit, constraints, options)
+    step        <- .doeSurrogateMaximizeAcquisition(currentModel, best, candidates[admissible, , drop = FALSE], fit, constraints, options, points = u)
     suggestions <- rbind(suggestions, step[["u"]])
     values      <- c(values, step[["value"]])
   }
@@ -529,8 +640,10 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
     sd                = prediction[["sd"]],
     acquisition       = values,
     best              = firstBest,
-    numberOfFeasible  = sum(feasible),
-    believerError     = believerError
+    bestReference     = bestReference,
+    numberOfFeasible  = nrow(candidates),
+    numberDrawn       = candidateSet[["drawn"]],
+    stopReason        = stopReason
   )
 }
 
@@ -545,10 +658,13 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   acquisitionState$dependOn(.doeSurrogateAcquisitionDependencies)
   jaspResults[["acquisitionState"]] <- acquisitionState
 
-  result <- try(.doeSurrogateSuggest(fit, settings[["constraints"]], options, settings[["seed"]]), silent = TRUE)
+  allowed <- .doeSurrogateAllowedRuns(fit, settings[["constraints"]])
+  result  <- try(.doeSurrogateSuggest(fit, settings[["constraints"]], options, settings[["seed"]], allowed), silent = TRUE)
   if (isTryError(result))
     result <- list(error = .extractErrorMessage(result))
+  # the plots and tables that do not show suggestions use the constraints and the allowed runs also after an error
   result[["constraints"]] <- settings[["constraints"]]
+  result[["allowed"]]     <- allowed
   result[["seed"]]        <- settings[["seed"]]
   acquisitionState$object <- result
 }
@@ -569,8 +685,21 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   if (options[["goal"]] == "maximize") gettext("Upper confidence bound") else gettext("Lower confidence bound")
 }
 
-.doeSurrogateBestRun <- function(fit, goal) {
-  if (goal == "maximize") which.max(fit[["y"]]) else which.min(fit[["y"]])
+# index of the best of the allowed runs (inside the search region, satisfying the constraints); NA if there is none
+.doeSurrogateBestRun <- function(fit, goal, allowed) {
+  if (!any(allowed))
+    return(NA_integer_)
+  candidates <- which(allowed)
+  candidates[if (goal == "maximize") which.max(fit[["y"]][candidates]) else which.min(fit[["y"]][candidates])]
+}
+
+# footnote on runs that are left out as the best run so far
+.doeSurrogateNotAllowedFootnote <- function(allowed) {
+  n <- sum(!allowed)
+  sprintf(ngettext(n,
+                   "%i run lies outside the search region or violates the linear constraints; it is not used as the best run so far.",
+                   "%i runs lie outside the search region or violate the linear constraints; they are not used as the best run so far."),
+          n)
 }
 
 .doeSurrogateModelSummaryTable <- function(jaspResults, options, ready) {
@@ -579,7 +708,7 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
 
   table <- createJaspTable(title = gettext("Kriging Model Summary"))
   table$position <- 1
-  table$dependOn(c(.doeSurrogateModelDependencies, "goal"))
+  table$dependOn(c(.doeSurrogateModelDependencies, "goal", "linearConstraints"))
   jaspResults[["modelSummaryTable"]] <- table
 
   table$addColumnInfo(name = "runs",       title = gettext("Runs"),                type = "integer")
@@ -606,18 +735,25 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   }
 
   model   <- fit[["model"]]
-  bestRun <- .doeSurrogateBestRun(fit, options[["goal"]])
+  allowed <- jaspResults[["acquisitionState"]]$object[["allowed"]]
+  bestRun <- .doeSurrogateBestRun(fit, options[["goal"]], allowed)
   row <- list(runs       = length(fit[["y"]]),
               covariance = .doeSurrogateCovarianceLabel(options[["covarianceType"]]),
               trend      = if (options[["trendType"]] == "linear") gettext("Linear") else gettext("Constant"),
               logLik     = model@logLik,
               variance   = model@covariance@sd2,
-              nugget     = if (model@covariance@nugget.flag) model@covariance@nugget else 0,
-              bestRow    = fit[["rowNumbers"]][bestRun])
-  for (i in seq_len(ncol(fit[["x"]])))
-    row[[paste0("bestInput", i)]] <- fit[["x"]][bestRun, i]
-  row[["bestResponse"]] <- fit[["y"]][bestRun]
+              nugget     = if (model@covariance@nugget.flag) model@covariance@nugget else 0)
+  if (!is.na(bestRun)) {
+    row[["bestRow"]] <- fit[["rowNumbers"]][bestRun]
+    for (i in seq_len(ncol(fit[["x"]])))
+      row[[paste0("bestInput", i)]] <- fit[["x"]][bestRun, i]
+    row[["bestResponse"]] <- fit[["y"]][bestRun]
+  }
   table$addRows(row)
+  if (is.na(bestRun))
+    table$addFootnote(gettext("No run lies inside the search region and satisfies the linear constraints, so there is no best observed run."), colNames = "bestRow")
+  else if (!all(allowed))
+    table$addFootnote(.doeSurrogateNotAllowedFootnote(allowed), colNames = "bestRow")
 
   if (!options[["nuggetEstimate"]])
     table$addFootnote(gettext("No nugget: the model interpolates the observed responses (deterministic simulator)."), colNames = "nugget")
@@ -750,27 +886,56 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   rows[["acquisition"]] <- result[["acquisition"]]
   table$setData(rows)
 
-  goalText <- if (options[["goal"]] == "maximize") gettext("maximize") else gettext("minimize")
+  .doeSurrogateSuggestionsFootnotes(table, fit, result, options)
+  if (!is.null(result[["constraints"]]))
+    table$addFootnote(gettextf("All suggestions satisfy the linear constraints: %s.", paste(result[["constraints"]][["labels"]], collapse = "; ")))
+  table$addFootnote(gettextf("Model fit and candidate points generated with seed %s.", result[["seed"]]))
+}
+
+.doeSurrogateSuggestionsFootnotes <- function(table, fit, result, options) {
+  goalText <- if (options[["goal"]] == "maximize") gettext("Goal: maximize the response.") else gettext("Goal: minimize the response.")
   if (options[["acquisitionFunction"]] == "expectedImprovement") {
-    reference <- if (options[["nuggetEstimate"]]) gettext("best predicted mean at the observed runs") else gettext("best observed response")
-    table$addFootnote(gettextf("Goal: %1$s. Expected improvement over the %2$s (%3$s) by more than the exploration value %4$s (in units of the response).",
-                               goalText, reference, format(signif(result[["best"]], 6)), format(options[["eiExploration"]])))
+    best <- format(signif(result[["best"]], 6))
+    xi   <- format(options[["eiExploration"]])
+    referenceText <- switch(result[["bestReference"]],
+      observed        = gettextf("Expected improvement over the best observed response (%1$s) by more than the exploration value %2$s (in units of the response).", best, xi),
+      predictedAtRuns = gettextf("Expected improvement over the best predicted mean at the runs (%1$s) by more than the exploration value %2$s (in units of the response).", best, xi),
+      feasibleRegion  = gettextf("No run lies inside the search region and satisfies the linear constraints, so the expected improvement is over the best predicted mean in the feasible part of the search region (%1$s), by more than the exploration value %2$s (in units of the response).", best, xi))
+    table$addFootnote(paste(goalText, referenceText))
+    if (result[["bestReference"]] != "feasibleRegion" && !all(result[["allowed"]]))
+      table$addFootnote(.doeSurrogateNotAllowedFootnote(result[["allowed"]]))
     responseRange <- diff(range(fit[["y"]]))
-    if (responseRange > 0)
-      table$addFootnote(gettextf("The expected improvement of the first suggestion is %1$s%% of the observed response range. Values near zero mean that the model expects little gain from further runs.",
-                                 format(signif(100 * result[["acquisition"]][1] / responseRange, 3))))
+    scale         <- if (responseRange > 0) responseRange else max(1, abs(result[["best"]]))
+    practicallyZero <- result[["acquisition"]] <= 1e-6 * scale
+    if (practicallyZero[1]) {
+      table$addFootnote(gettext("The expected improvement is practically zero in the whole feasible search region: the model expects no improvement over the reference value, so the suggested settings are arbitrary. Lower the exploration value \u03BE, or use the confidence bound."), symbol = gettext("Warning:"))
+    } else {
+      if (responseRange > 0)
+        table$addFootnote(gettextf("The expected improvement of the first suggestion is %1$s%% of the observed response range. Values near zero mean that the model expects little gain from further runs.",
+                                   format(signif(100 * result[["acquisition"]][1] / responseRange, 3))))
+      if (any(practicallyZero))
+        table$addFootnote(sprintf(ngettext(sum(practicallyZero),
+                                           "After the kriging believer update, the expected improvement of suggestion %s is practically zero: the model expects no further improvement, so this setting is arbitrary.",
+                                           "After the kriging believer updates, the expected improvement of suggestions %s is practically zero: the model expects no further improvement, so these settings are arbitrary."),
+                                  paste(which(practicallyZero), collapse = ", ")), symbol = gettext("Warning:"))
+    }
+  } else if (options[["goal"]] == "maximize") {
+    table$addFootnote(gettextf("Goal: maximize the response. Upper confidence bound: predicted mean + %s \u00D7 SD.", format(options[["ucbBeta"]])))
   } else {
-    table$addFootnote(gettextf("Goal: %1$s. Confidence bound: predicted mean %2$s %3$s \u00D7 SD.",
-                               goalText, if (options[["goal"]] == "maximize") "+" else "\u2212", format(options[["ucbBeta"]])))
+    table$addFootnote(gettextf("Goal: minimize the response. Lower confidence bound: predicted mean \u2212 %s \u00D7 SD, which is minimized.", format(options[["ucbBeta"]])))
   }
   table$addFootnote(gettext("SD: standard deviation of the predicted mean response (the uncertainty of the model at that point, without the noise of a single run)."), colNames = "sd")
   if (nrow(result[["x"]]) > 1)
     table$addFootnote(gettext("Further suggestions are found by the kriging believer strategy: each suggestion is added to the data with its predicted mean as response, and the acquisition is maximized again. Predicted mean and SD are from the model fitted to the data; the acquisition value is the one at the time the run was suggested."))
-  if (!is.null(result[["believerError"]]))
-    table$addFootnote(gettextf("Fewer suggestions than requested: the model could not be updated with the previous suggestion (%s).", result[["believerError"]]), symbol = gettext("Warning:"))
-  if (!is.null(result[["constraints"]]))
-    table$addFootnote(gettextf("All suggestions satisfy the linear constraints: %s.", paste(result[["constraints"]][["labels"]], collapse = "; ")))
-  table$addFootnote(gettextf("Model fit and candidate points generated with seed %s.", result[["seed"]]))
+  if (options[["numberOfSuggestions"]] > 1 || any(.doeSurrogateDistance(result[["u"]], fit[["u"]]) < 1.5 * .doeSurrogateMinimumDistance))
+    table$addFootnote(gettextf("Suggestions keep a distance of at least %s from the runs and from each other, in inputs scaled to [0, 1] over the search region.", format(.doeSurrogateMinimumDistance)))
+  if (identical(result[["stopReason"]], "believer"))
+    table$addFootnote(gettextf("Fewer suggestions than requested: the model could not be updated with suggestion %i, as the covariance matrix of the runs became numerically singular.", nrow(result[["x"]])), symbol = gettext("Warning:"))
+  if (identical(result[["stopReason"]], "noCandidate"))
+    table$addFootnote(gettextf("Fewer suggestions than requested: no candidate point is left at a distance of at least %s from the runs and the earlier suggestions.", format(.doeSurrogateMinimumDistance)), symbol = gettext("Warning:"))
+  if (result[["numberDrawn"]] > options[["candidatePoints"]])
+    table$addFootnote(gettextf("Only a small part of the search region satisfies the linear constraints: %1$s of %2$s random points do, and these are the candidate points. Narrowing the search bounds to the feasible region gives a more thorough search.",
+                               format(result[["numberOfFeasible"]]), format(result[["numberDrawn"]], big.mark = ",", scientific = FALSE)))
 }
 
 #### Plots ####
@@ -785,11 +950,11 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
     list(name = "observedVsPredictedPlot", title = gettext("Leave-One-Out: Observed vs. Predicted"), position = 10,
          deps = .doeSurrogateModelDependencies, acquisition = FALSE, fun = .doeSurrogateObservedVsPredictedPlot),
     list(name = "predictedMeanPlot", title = gettext("Predicted Mean"), position = 11,
-         deps = c(.doeSurrogateModelDependencies, .doeSurrogatePlotSettings, "goal"), acquisition = FALSE,
-         fun = function(fit, result, options) .doeSurrogateSurfacePlot(fit, options, "mean")),
+         deps = c(.doeSurrogateModelDependencies, .doeSurrogatePlotSettings, "goal", "linearConstraints"), acquisition = FALSE,
+         fun = function(fit, result, options) .doeSurrogateSurfacePlot(fit, options, "mean", result)),
     list(name = "predictionSdPlot", title = gettext("Prediction Standard Deviation"), position = 12,
-         deps = c(.doeSurrogateModelDependencies, .doeSurrogatePlotSettings, "goal"), acquisition = FALSE,
-         fun = function(fit, result, options) .doeSurrogateSurfacePlot(fit, options, "sd")),
+         deps = c(.doeSurrogateModelDependencies, .doeSurrogatePlotSettings, "goal", "linearConstraints"), acquisition = FALSE,
+         fun = function(fit, result, options) .doeSurrogateSurfacePlot(fit, options, "sd", result)),
     list(name = "acquisitionPlot", title = gettext("Acquisition Function"), position = 13,
          deps = c(.doeSurrogateAcquisitionDependencies, .doeSurrogatePlotSettings), acquisition = TRUE,
          fun = function(fit, result, options) .doeSurrogateSurfacePlot(fit, options, "acquisition", result)),
@@ -797,7 +962,7 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
          deps = c(.doeSurrogateAcquisitionDependencies, "plotHorizontalInput", "plotVerticalInput", "numberOfInitialRuns"),
          acquisition = TRUE, fun = .doeSurrogateInfillPathPlot),
     list(name = "convergencePlot", title = gettext("Convergence"), position = 15,
-         deps = c(.doeSurrogateModelDependencies, "goal", "numberOfInitialRuns"), acquisition = FALSE,
+         deps = c(.doeSurrogateModelDependencies, "goal", "numberOfInitialRuns", "linearConstraints"), acquisition = FALSE,
          fun = .doeSurrogateConvergencePlot),
     list(name = "constrainedSpacePlot", title = gettext("Constrained Search Space"), position = 16,
          deps = c(.doeSurrogateAcquisitionDependencies, .doeSurrogatePlotSettings), acquisition = TRUE,
@@ -834,45 +999,70 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   }
 
   if (ready && anyPlot && is.null(fitError))
-    .doeSurrogateSliceNote(jaspResults, fit, options)
+    .doeSurrogateSliceNote(jaspResults, fit, result, options)
 }
 
 # note that says at which values the inputs that are not on the axes are held
-.doeSurrogateSliceNote <- function(jaspResults, fit, options) {
-  slicePlots <- c("predictedMeanPlot", "predictionSdPlot", "acquisitionPlot", "constrainedSpacePlot", "dashboardPlot")
+.doeSurrogateSliceNote <- function(jaspResults, fit, result, options) {
+  meanPlots       <- c("predictedMeanPlot", "predictionSdPlot", "dashboardPlot")
+  suggestionPlots <- c("acquisitionPlot", "constrainedSpacePlot", "dashboardPlot")
+  slicePlots      <- union(meanPlots, suggestionPlots)
   if (!is.null(jaspResults[["sliceNote"]]) || !any(vapply(slicePlots, function(name) options[[name]], logical(1))))
     return()
-  axes <- try(.doeSurrogatePlotAxes(fit, options), silent = TRUE)
+  axes <- try(.doeSurrogatePlotAxes(fit, options, result[["allowed"]]), silent = TRUE)
   if (isTryError(axes) || length(axes[["held"]]) == 0)
     return()
 
-  heldAt <- if (options[["plotOtherInputsAt"]] == "bestObserved") gettext("the best observed run") else gettext("the centre of the search region")
-  values <- paste0(fit[["inputNames"]][axes[["held"]]], " = ", format(signif(axes[["values"]][axes[["held"]]], 4)), collapse = ", ")
-  note <- createJaspHtml(text = gettextf("The surface, acquisition and constraint plots show a slice of the model: inputs that are not on the axes are held at %1$s (%2$s).", heldAt, values),
-                         elementType = "p")
+  heldValues <- function(values) paste0(fit[["inputNames"]][axes[["held"]]], " = ", format(signif(values[axes[["held"]]], 4)), collapse = ", ")
+  sentences  <- character(0)
+  if (any(vapply(meanPlots, function(name) options[[name]], logical(1)))) {
+    sentences <- c(sentences, if (axes[["heldAt"]] == "bestObserved")
+      gettextf("The predicted mean and standard deviation plots show a slice of the model: the inputs that are not on the axes are held at their values in the best observed run (%s).", heldValues(axes[["values"]]))
+    else
+      gettextf("The predicted mean and standard deviation plots show a slice of the model: the inputs that are not on the axes are held at the centre of the search region (%s).", heldValues(axes[["values"]])))
+  }
+  if (any(vapply(suggestionPlots, function(name) options[[name]], logical(1))) && is.null(result[["error"]]))
+    sentences <- c(sentences, gettextf("The acquisition and constrained search space plots show the slice through the first suggested run (%s).", heldValues(result[["x"]][1, ])))
+  sentences <- c(sentences, gettext("The runs are drawn at their values of the plotted inputs, i.e. projected onto the slice; their other inputs generally differ from the slice. In the constrained search space plot, the colour of a run shows whether the run itself satisfies the constraints."))
+  note <- createJaspHtml(text = paste(sentences, collapse = " "), elementType = "p")
   note$position <- 9
-  note$dependOn(c(.doeSurrogateModelDependencies, .doeSurrogatePlotSettings, "goal", slicePlots))
+  note$dependOn(c(.doeSurrogateAcquisitionDependencies, .doeSurrogatePlotSettings, slicePlots))
   jaspResults[["sliceNote"]] <- note
 }
 
 # Indices of the plotted inputs, indices of the held inputs and the values (original units) of all inputs in the slice.
-# The axes show the selected inputs. While inputs are being assigned, the selection can be empty or both axes can hold
-# the same input; then the first (other) input in the list of inputs is used.
-.doeSurrogatePlotAxes <- function(fit, options) {
+# The axes show the selected inputs. While inputs are being assigned, a selection can be empty or both axes can hold the
+# same input; then the first (other) input in the list of inputs is used. A selection that is not one of the inputs is an
+# error. The other inputs are held at `suggestion` if given (a suggested run), otherwise at the best allowed run or the
+# centre of the search region; either way the slice lies inside the search region.
+.doeSurrogatePlotAxes <- function(fit, options, allowed, suggestion = NULL) {
   inputs <- colnames(fit[["x"]])
   k      <- length(inputs)
-  horizontal <- match(options[["plotHorizontalInput"]], inputs)
+  selected <- function(value) {
+    if (value == "")
+      return(NA_integer_)
+    index <- match(value, inputs)
+    if (is.na(index))
+      stop(gettextf("The plotted input '%s' is not one of the inputs.", value), call. = FALSE)
+    index
+  }
+  horizontal <- selected(options[["plotHorizontalInput"]])
   if (is.na(horizontal))
-    horizontal <- 1
+    horizontal <- 1L
   axes <- horizontal
   if (k > 1) {
-    vertical <- match(options[["plotVerticalInput"]], inputs)
+    vertical <- selected(options[["plotVerticalInput"]])
     if (is.na(vertical) || vertical == horizontal)
       vertical <- setdiff(seq_len(k), horizontal)[1]
     axes <- c(horizontal, vertical)
   }
-  values <- if (options[["plotOtherInputsAt"]] == "bestObserved") fit[["x"]][.doeSurrogateBestRun(fit, options[["goal"]]), ] else (fit[["lower"]] + fit[["upper"]]) / 2
-  list(axes = axes, held = setdiff(seq_len(k), axes), values = as.numeric(values))
+  bestRun <- .doeSurrogateBestRun(fit, options[["goal"]], allowed)
+  heldAt  <- if (!is.null(suggestion)) "suggestion" else if (options[["plotOtherInputsAt"]] == "bestObserved" && !is.na(bestRun)) "bestObserved" else "center"
+  values  <- switch(heldAt,
+                    suggestion   = suggestion,
+                    bestObserved = fit[["x"]][bestRun, ],
+                    center       = (fit[["lower"]] + fit[["upper"]]) / 2)
+  list(axes = axes, held = setdiff(seq_len(k), axes), values = as.numeric(values), heldAt = heldAt)
 }
 
 # grid over the plotted inputs (search region) with the other inputs held, and the model predictions on it
@@ -899,8 +1089,9 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   plot
 }
 
-.doeSurrogateSurfacePlot <- function(fit, options, what, result = NULL) {
-  axes <- .doeSurrogatePlotAxes(fit, options)
+.doeSurrogateSurfacePlot <- function(fit, options, what, result) {
+  # the acquisition is shown in the slice through the first suggestion, so that the suggestion lies in the slice
+  axes <- .doeSurrogatePlotAxes(fit, options, result[["allowed"]], suggestion = if (what == "acquisition") result[["x"]][1, ])
   grid <- .doeSurrogateGrid(fit, options, axes)
   responseName <- jaspBase::decodeColNames(options[["response"]])
   fillTitle <- switch(what,
@@ -991,7 +1182,7 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
 
 # the legend is below the plot: on the right, its labels would be cut off at the default plot width
 .doeSurrogateInfillPathPlot <- function(fit, result, options, legend = "bottom") {
-  axes     <- .doeSurrogatePlotAxes(fit, options)
+  axes     <- .doeSurrogatePlotAxes(fit, options, result[["allowed"]])
   h        <- axes[["axes"]][1]
   runType  <- .doeSurrogateRunType(fit, options)
   nextName <- gettext("Suggested next run")
@@ -1034,20 +1225,32 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   .doeSurrogateTheme(p, legend = legend)
 }
 
+# the best so far is over the allowed runs (inside the search region, satisfying the constraints); other runs are open
+# points and do not count
 .doeSurrogateConvergencePlot <- function(fit, result, options) {
-  df <- data.frame(row = fit[["rowNumbers"]], y = fit[["y"]],
-                   best = if (options[["goal"]] == "maximize") cummax(fit[["y"]]) else cummin(fit[["y"]]))
-  responseName <- jaspBase::decodeColNames(options[["response"]])
-  bestName     <- gettext("Best so far")
-  observedName <- gettext("Observed")
+  allowed <- result[["allowed"]]
+  allowedY <- ifelse(allowed, fit[["y"]], if (options[["goal"]] == "maximize") -Inf else Inf)
+  best     <- if (options[["goal"]] == "maximize") cummax(allowedY) else cummin(allowedY)
+  best[!is.finite(best)] <- NA
+  df <- data.frame(row = fit[["rowNumbers"]], y = fit[["y"]], best = best)
+  responseName   <- jaspBase::decodeColNames(options[["response"]])
+  bestName       <- gettext("Best so far")
+  observedName   <- gettext("Observed")
+  notAllowedName <- gettext("Excluded run")
   xBreaks <- jaspGraphs::getPrettyAxisBreaks(df$row)
   yBreaks <- jaspGraphs::getPrettyAxisBreaks(df$y)
   p <- ggplot2::ggplot(df)
   if (options[["numberOfInitialRuns"]] > 0 && options[["numberOfInitialRuns"]] < max(df$row))
     p <- p + ggplot2::geom_vline(xintercept = options[["numberOfInitialRuns"]] + 0.5, linetype = "dashed", color = "grey50")
-  p <- p + ggplot2::geom_step(ggplot2::aes(x = row, y = best, color = bestName), linewidth = 1) +
-    ggplot2::geom_point(ggplot2::aes(x = row, y = y, color = observedName), size = 2.5) +
-    ggplot2::scale_color_manual(name = NULL, values = stats::setNames(c("black", "grey50"), c(bestName, observedName))) +
+  if (any(!is.na(df$best)))
+    p <- p + ggplot2::geom_step(data = df[!is.na(df$best), , drop = FALSE], ggplot2::aes(x = row, y = best, color = bestName), linewidth = 1)
+  p <- p + ggplot2::geom_point(data = df[allowed, , drop = FALSE], ggplot2::aes(x = row, y = y, color = observedName), size = 2.5)
+  colours <- stats::setNames(c("black", "grey50"), c(bestName, observedName))
+  if (!all(allowed)) {
+    p <- p + ggplot2::geom_point(data = df[!allowed, , drop = FALSE], ggplot2::aes(x = row, y = y, color = notAllowedName), size = 2.5, shape = 1)
+    colours <- c(colours, stats::setNames("#D55E00", notAllowedName))
+  }
+  p <- p + ggplot2::scale_color_manual(name = NULL, values = colours, breaks = names(colours)) +
     ggplot2::scale_x_continuous(name = gettext("Row"), breaks = xBreaks, limits = range(xBreaks)) +
     ggplot2::scale_y_continuous(name = responseName, breaks = yBreaks, limits = range(yBreaks))
   .doeSurrogateTheme(p)
@@ -1057,7 +1260,8 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   constraints <- result[["constraints"]]
   if (is.null(constraints))
     stop(gettext("Enter linear constraints to show the constrained search space."), call. = FALSE)
-  axes <- .doeSurrogatePlotAxes(fit, options)
+  # the slice through the first suggestion, so that the suggestion lies in the plotted slice
+  axes <- .doeSurrogatePlotAxes(fit, options, result[["allowed"]], suggestion = result[["x"]][1, ])
   if (length(axes[["axes"]]) < 2)
     stop(gettext("The constrained search space is shown for two inputs; the analysis has only one."), call. = FALSE)
   h <- axes[["axes"]][1]
@@ -1119,7 +1323,7 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
 # predicted mean, acquisition, infill path and convergence in one figure
 .doeSurrogateDashboard <- function(fit, result, options) {
   panels <- list(
-    .doeSurrogateSurfacePlot(fit, options, "mean") + ggplot2::ggtitle(gettext("Predicted mean")),
+    .doeSurrogateSurfacePlot(fit, options, "mean", result) + ggplot2::ggtitle(gettext("Predicted mean")),
     .doeSurrogateSurfacePlot(fit, options, "acquisition", result) + ggplot2::ggtitle(gettext("Acquisition function")),
     .doeSurrogateInfillPathPlot(fit, result, options, legend = "right") + ggplot2::ggtitle(gettext("Infill path")),
     .doeSurrogateConvergencePlot(fit, result, options) + ggplot2::ggtitle(gettext("Convergence"))

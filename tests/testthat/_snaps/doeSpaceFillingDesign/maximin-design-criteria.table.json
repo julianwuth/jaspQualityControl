@@ -18,7 +18,7 @@
       "myOrder": 0,
       "rows": null,
       "symbol": "<em>Note.<\/em>",
-      "text": "Euclidean distance in coded units, with every factor scaled to the interval from 0 to 1. A larger minimum distance means that no two runs are close to each other; a correlation near 0 means that the factors vary independently of each other."
+      "text": "Euclidean distance with every factor scaled to the unit interval [0, 1]. A larger minimum distance means that no two runs are close to each other; a correlation near 0 means that the factors vary independently of each other."
     },
     {
       "cols": null,

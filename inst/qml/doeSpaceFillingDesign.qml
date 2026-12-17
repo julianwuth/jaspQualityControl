@@ -26,7 +26,7 @@ Form
 				+ "### " + qsTr("Latin hypercube designs") + "\n"
 				+ qsTr("A Latin hypercube design with *N* runs and *k* factors is built in the unit cube [0, 1]<sup>*k*</sup>. For every factor *j*, the runs get a random permutation π<sub>1j</sub>, ..., π<sub>Nj</sub> of the numbers 1, ..., *N*, and run *i* is placed at") + "\n\n"
 				+ "*x<sub>ij</sub> = (π<sub>ij</sub> − U<sub>ij</sub>) / N*,\n\n"
-				+ qsTr("with *U<sub>ij</sub>* uniformly distributed between 0 and 1 (random position within the interval) or *U<sub>ij</sub>* = 0.5 (interval midpoint). So every factor has exactly one run in each of its *N* intervals of width 1/*N*: projected onto any single factor, the runs are spread evenly, and no two runs share a level. A factor that turns out to have no effect therefore does not waste runs, as it does with replicated levels in a factorial design. The coded values are converted to the factor units with low + *x* × (high − low).") + "\n\n"
+				+ qsTr("with *U<sub>ij</sub>* uniformly distributed between 0 and 1 (random position within the interval) or *U<sub>ij</sub>* = 0.5 (interval midpoint). So every factor has exactly one run in each of its *N* intervals of width 1/*N*: projected onto any single factor, the runs are spread evenly, and no two runs share a level. A factor that turns out to have no effect therefore does not waste runs, as it does with replicated levels in a factorial design. The values *x* on the unit interval are converted to the factor units with low + *x* × (high − low).") + "\n\n"
 				+ qsTr("A random Latin hypercube can still leave runs close together or factors correlated, for example when the runs lie near the diagonal. A *maximin* Latin hypercube maximises the smallest distance between any two runs, so that no two runs are close to each other and the runs are spread over the whole region, not only along every axis.") + "\n\n"
 				+ "### " + qsTr("Why no replication, randomisation or blocking") + "\n"
 				+ qsTr("A deterministic simulation gives exactly the same result every time it is run with the same input. Replicating a run therefore gives no information about experimental error, randomising the run order protects against nothing because there is no drift or time effect, and blocking has no nuisance variation to remove. All runs are better spent on new factor settings. The run order in the worksheet is only the order in which the runs were generated.") + "\n\n"
@@ -94,7 +94,7 @@ Form
 			function getRowHeaderText(headerText, rowIndex)	{ return String.fromCharCode(65 + rowIndex);	}
 			function getDefaultValue(columnIndex, rowIndex)	{ return columnIndex === 0 ? String.fromCharCode(65 + rowIndex) : columnIndex - 1;	}
 
-			JASPDoubleValidator			{ id: doubleValidator; decimals: 3	}
+			JASPDoubleValidator			{ id: doubleValidator; decimals: 8	}
 			RegularExpressionValidator	{ id: stringValidator				}
 			function getValidator(columnIndex, rowIndex)	{ return columnIndex === 0 ? stringValidator : doubleValidator	}
 		}
@@ -154,7 +154,7 @@ Form
 			{
 				value:		"midpoint"
 				label:		qsTr("Interval midpoint")
-				info:		qsTr("The midpoint of the interval (centred Latin hypercube). The factor levels are then the N equally spaced values (i − 0.5) / N in coded units, which are easier to set.")
+				info:		qsTr("The midpoint of the interval (centred Latin hypercube). The factor levels are then the N equally spaced values (i − 0.5) / N on the unit interval [0, 1], which are easier to set.")
 			}
 		}
 
@@ -182,7 +182,7 @@ Form
 		{
 			name:		"designCriteriaTable"
 			label:		qsTr("Design criteria")
-			info:		qsTr("Show the smallest Euclidean distance between two runs and the largest absolute correlation between two factors, both computed in coded units (every factor scaled to the interval from 0 to 1). A good space-filling design has a large minimum distance and correlations near 0. For a maximin design, the values of the random Latin hypercube from which the search started are shown as well.")
+			info:		qsTr("Show the smallest Euclidean distance between two runs and the largest absolute correlation between two factors, both computed with every factor scaled to the unit interval [0, 1]. A good space-filling design has a large minimum distance and correlations near 0. For a maximin design, the values of the random Latin hypercube from which the search started are shown as well.")
 			checked:	true
 		}
 
@@ -255,8 +255,8 @@ Form
 		CheckBox
 		{
 			name:	"codedOutput"
-			label:	qsTr("Coded units")
-			info:	qsTr("Show and save the factor levels in coded units, i.e. on the unit interval from 0 (low) to 1 (high), instead of in the units of the factors. Applies to the design table, the space-filling plot and the saved worksheet.")
+			label:	qsTr("Unit interval [0, 1]")
+			info:	qsTr("Show and save the factor levels on the unit interval from 0 (low) to 1 (high), instead of in the units of the factors. Note that these are not the coded levels −1 and +1 of factorial designs. Applies to the design table, the space-filling plot and the saved worksheet.")
 		}
 
 		RadioButtonGroup

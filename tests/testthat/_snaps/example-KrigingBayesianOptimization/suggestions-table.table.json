@@ -10,45 +10,6 @@
       "suggestion": 1
     }
   ],
-  "footnotes": [
-    {
-      "cols": null,
-      "myOrder": 0,
-      "rows": null,
-      "symbol": "<em>Note.<\/em>",
-      "text": "All suggestions satisfy the linear constraints: x1 + x2 <= 5."
-    },
-    {
-      "cols": null,
-      "myOrder": 0,
-      "rows": null,
-      "symbol": "<em>Note.<\/em>",
-      "text": "Goal: maximize. Expected improvement over the best predicted mean at the observed runs (13.2391) by more than the exploration value 0.01 (in units of the response)."
-    },
-    {
-      "cols": null,
-      "myOrder": 0,
-      "rows": null,
-      "symbol": "<em>Note.<\/em>",
-      "text": "Model fit and candidate points generated with seed 1."
-    },
-    {
-      "cols": null,
-      "myOrder": 0,
-      "rows": null,
-      "symbol": "<em>Note.<\/em>",
-      "text": "The expected improvement of the first suggestion is 34.8% of the observed response range. Values near zero mean that the model expects little gain from further runs."
-    },
-    {
-      "cols": [
-        "sd"
-      ],
-      "myOrder": 16,
-      "rows": null,
-      "symbol": 0,
-      "text": "SD: standard deviation of the predicted mean response (the uncertainty of the model at that point, without the noise of a single run)."
-    }
-  ],
   "name": "suggestionsTable",
   "overTitle": false,
   "schema": {

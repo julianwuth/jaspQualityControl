@@ -92,7 +92,7 @@
       "myOrder": 0,
       "rows": null,
       "symbol": "<em>Note.<\/em>",
-      "text": "Factor levels in coded units: 0 is the low and 1 the high value of a factor."
+      "text": "Factor levels on the unit interval [0, 1]: 0 is the low and 1 the high value of a factor."
     }
   ],
   "name": "designTable",

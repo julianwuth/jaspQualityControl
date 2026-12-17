@@ -88,7 +88,7 @@ Form
 		{
 			name:							"nuggetEstimate"
 			label:							qsTr("Estimate nugget (noisy response)")
-			info:							qsTr("Estimate a nugget, the variance of random noise in the response, for noisy simulations or physical experiments; repeated runs are then possible. Without a nugget, the model passes exactly through the observed responses, as is appropriate for a deterministic simulator. With a nugget, the expected improvement is computed relative to the best predicted mean at the runs instead of the best observed response.")
+			info:							qsTr("Estimate a nugget, the variance of random noise in the response, for noisy simulations or physical experiments; repeated runs are then possible. Without a nugget, the model passes exactly through the observed responses, as is appropriate for a deterministic simulator. With a nugget, the expected improvement is computed relative to the best predicted mean at the runs instead of the best observed response. A nugget also helps when the model cannot be fitted because runs lie very close to each other.")
 			checked:						false
 		}
 	}
@@ -119,7 +119,7 @@ Form
 			{
 				value:						"expectedImprovement"
 				label:						qsTr("Expected improvement")
-				info:						qsTr("The expected amount by which a run at that setting improves on the best value so far (Jones, Schonlau & Welch, 1998). It is large where the predicted response is good or where the prediction is uncertain, and zero at the runs of a model without nugget.")
+				info:						qsTr("The expected amount by which a run at that setting improves on the best value so far (Jones, Schonlau & Welch, 1998). The best value so far is taken over the runs inside the search region that satisfy the linear constraints; if there is no such run, the best predicted mean in the feasible part of the search region is used. The expected improvement is large where the predicted response is good or where the prediction is uncertain, and zero at the runs of a model without nugget.")
 				checked:					true
 				childrenOnSameRow:			true
 
@@ -138,14 +138,14 @@ Form
 			{
 				value:						"upperConfidenceBound"
 				label:						qsTr("Upper confidence bound")
-				info:						qsTr("Predicted mean plus β times the prediction standard deviation (for minimization: the lower bound, mean minus β times the standard deviation, is minimized). Larger β favours exploration.")
+				info:						qsTr("Predicted mean plus β times the prediction standard deviation (for minimization: the lower bound, mean minus β times the standard deviation, is minimized). Larger β favours exploration. β multiplies the standard deviation itself; some texts multiply it by the square root of β instead.")
 				childrenOnSameRow:			true
 
 				DoubleField
 				{
 					name:					"ucbBeta"
 					label:					qsTr("Exploration weight β")
-					info:					qsTr("Weight β of the prediction standard deviation in the confidence bound.")
+					info:					qsTr("Weight β of the prediction standard deviation in the confidence bound: mean ± β × SD.")
 					defaultValue:			2
 					min:					0
 					decimals:				3
@@ -157,7 +157,7 @@ Form
 		{
 			name:							"numberOfSuggestions"
 			label:							qsTr("Number of suggested runs")
-			info:							qsTr("Number of runs to suggest at once, e.g. to run them in parallel. The first run maximizes the acquisition function. Each further run is found after adding the previous suggestion to the data with its predicted mean as response (kriging believer strategy), so the suggestions spread out.")
+			info:							qsTr("Number of runs to suggest at once, e.g. to run them in parallel. The first run maximizes the acquisition function. Each further run is found after adding the previous suggestion to the data with its predicted mean as response (kriging believer strategy). This lowers the uncertainty near the previous suggestion, which moves the expected improvement elsewhere; the confidence bound changes less, so its suggestions can lie close together. Suggestions keep a distance of at least 0.02 from the runs and from each other, in inputs scaled to [0, 1] over the search region, and fewer runs are suggested when no such setting is left.")
 			defaultValue:					1
 			min:							1
 			max:							10
@@ -167,7 +167,7 @@ Form
 		{
 			name:							"candidatePoints"
 			label:							qsTr("Candidate points")
-			info:							qsTr("Number of points of a random Latin hypercube in the search region at which the acquisition function is evaluated. The best candidates are then refined by a local optimizer. More points search more thoroughly but take longer.")
+			info:							qsTr("Number of points of a random Latin hypercube in the search region at which the acquisition function is evaluated; points that violate the linear constraints are left out. When fewer than 100 points satisfy the constraints, further random points are drawn. The best candidates are then refined by a local optimizer. More points search more thoroughly but take longer.")
 			defaultValue:					1000
 			min:							50
 			max:							100000
@@ -233,7 +233,7 @@ Form
 		{
 			name:							"linearConstraints"
 			label:							qsTr("Linear constraints")
-			info:							qsTr("Linear inequality constraints on the inputs that suggested runs must satisfy, e.g. settings that are not allowed together. Write each constraint with the input names, numbers, +, -, * and / and one comparison (<= or >=), and separate several constraints by semicolons, e.g. %1. Names with spaces or symbols can be written between backticks, e.g. %2. Empty: no constraints.").arg("x1 + x2 <= 5; 2*x1 - x2 >= -1").arg("`Feed rate` <= 200")
+			info:							qsTr("Linear inequality constraints on the inputs that suggested runs must satisfy, e.g. settings that are not allowed together. Write each constraint with the input names, numbers, +, -, * and / and one comparison (<= or >=), and separate several constraints by semicolons, e.g. %1. Names with spaces or symbols, and names that are numbers, can be written between backticks, e.g. %2. Use a point as decimal separator. Empty: no constraints.").arg("x1 + x2 <= 5; 2*x1 - x2 >= -1").arg("`Feed rate` <= 200")
 			placeholderText:				qsTr("e.g. x1 + x2 <= 5")
 			fieldWidth:						300
 		}
@@ -290,7 +290,7 @@ Form
 			{
 				name:						"plotOtherInputsAt"
 				label:						qsTr("Other inputs held at")
-				info:						qsTr("With more inputs than plot axes, the plots show a slice of the model in which the other inputs are held at the settings of the best observed run or at the centre of the search region. A note below the plots gives the values.")
+				info:						qsTr("With more inputs than plot axes, the predicted mean and standard deviation plots show a slice of the model in which the other inputs are held at the settings of the best observed run (inside the search region and satisfying the constraints) or at the centre of the search region. The acquisition and constrained search space plots show the slice through the first suggested run. A note above the plots gives the values.")
 				indexDefaultValue:			0
 				values: [
 					{ label: qsTr("Best observed run"),			value: "bestObserved" },
@@ -331,7 +331,7 @@ Form
 			{
 				name:						"acquisitionPlot"
 				label:						qsTr("Acquisition function")
-				info:						qsTr("The acquisition function over the plotted inputs, with the suggested run(s) as red diamonds. Settings that violate the constraints are greyed out. Further suggestions are chosen after updating the model, so they need not be at maxima of this surface.")
+				info:						qsTr("The acquisition function over the plotted inputs, with the suggested run(s) as red diamonds. With more than two inputs, the plot shows the slice through the first suggestion. Settings that violate the constraints are greyed out. Further suggestions are chosen after updating the model, so they need not be at maxima of this surface.")
 				checked:					true
 			}
 
@@ -347,7 +347,7 @@ Form
 			{
 				name:						"convergencePlot"
 				label:						qsTr("Convergence")
-				info:						qsTr("The observed response per row and the best response so far. A curve that has stopped improving for several runs suggests that the optimization has converged.")
+				info:						qsTr("The observed response per row and the best response so far, among the runs inside the search region that satisfy the linear constraints; other runs are shown as open points (excluded runs). A curve that has stopped improving for several runs suggests that the optimization has converged.")
 				checked:					true
 			}
 
@@ -363,7 +363,7 @@ Form
 			{
 				name:						"constrainedSpacePlot"
 				label:						qsTr("Constrained search space")
-				info:						qsTr("The search region of the plotted inputs with the region that violates the linear constraints shaded and the constraint boundaries dashed. Runs are coloured by whether they satisfy the constraints. Needs linear constraints and two inputs.")
+				info:						qsTr("The search region of the plotted inputs with the region that violates the linear constraints shaded and the constraint boundaries dashed. With more than two inputs, the plot shows the slice through the first suggestion, and the runs are projected onto it. Runs are coloured by whether they satisfy the constraints themselves. Needs linear constraints and two inputs.")
 				checked:					false
 			}
 
@@ -381,7 +381,7 @@ Form
 	{
 		title:								qsTr("Advanced Options")
 
-		SetSeed{ info: qsTr("Set a seed to reproduce the random starting values of the model fit and the random candidate points. Without it, a seed is drawn when the analysis is created and saved with it, so the results stay the same when the file is reopened. The seed used is shown below the suggestions table.") }
+		SetSeed{ info: qsTr("Set a seed to reproduce the random starting values of the model fit and the random candidate points. Without it, a seed is drawn when the analysis is created and saved with it, so the results stay the same when the file is reopened. The seed used is shown below the suggestions table. The model is fitted from several random starting values; as the likelihood can be flat, its estimates, and so the suggestions, can still vary slightly with the seed.") }
 		// Seed drawn once when the form is created; stored in the options (and the .jasp file) so the results survive reopening
 		IntegerField { name: "randomSeed"; defaultValue: Math.floor(Math.random() * 999999) + 1; min: 1; max: 999999; visible: false }
 	}

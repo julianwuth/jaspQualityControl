@@ -101,6 +101,21 @@ test_that("Malformed linear constraints give clear errors", {
   expect_error(parse("3 <= 5"), "does not contain any input")
   expect_error(parse("x1 + (x2) <= 5"), "cannot be read")
   expect_error(parse("x1 / 0 <= 5"), "divides by zero")
+  expect_error(parse("x1 + x2 <= 5, x1 >= 1"), "Separate several constraints by semicolons")
+  expect_error(parse("x1 <= 2,5"), "use a point as decimal separator")
+})
+
+test_that("Signs, the minus sign character and inputs named like numbers", {
+  parse <- jaspQualityControl:::.doeParseLinearConstraints
+  expect_equal(parse("2 * -1 * x1 \u2212 x2 <= -3 * -1", c("x1", "x2"))[c("A", "b")], list(A = matrix(c(-2, -1), nrow = 1), b = 3))
+  expect_equal(parse("x1 / -2 >= \u22121", c("x1", "x2"))[c("A", "b")], list(A = matrix(c(0.5, 0), nrow = 1), b = 1))
+  # a bare number is a number; an input whose name is a number is written between backticks
+  expect_equal(parse("2 * `2` + x <= 2", c("2", "x"))[c("A", "b")], list(A = matrix(c(2, 1), nrow = 1), b = 2))
+  # commas, comparison signs and minus sign characters between backticks belong to the name
+  inputs <- c("Temp, C", "a<b", "x \u2212 y")
+  expect_equal(parse("`Temp, C` + `a<b` - 2 * `x \u2212 y` \u2264 5", inputs)[c("A", "b")], list(A = matrix(c(1, 1, -2), nrow = 1), b = 5))
+  # the minus sign character in a search bound
+  expect_equal(jaspQualityControl:::.doeSurrogateParseBound("\u22121.5", 0, "x", TRUE), -1.5)
 })
 
 #### Kriging model ####
@@ -115,10 +130,16 @@ test_that("Without nugget the model interpolates the runs and equals a direct Di
   results <- surrogateRun(data, options)
   expect_identical(results[["status"]], "complete")
 
-  # same scaling, seed and settings as the analysis
-  scaled <- data.frame(x1 = (data$x1 + 1) / 2, x2 = (data$x2 + 1) / 2)
-  set.seed(1)
-  direct <- DiceKriging::km(~1, design = scaled, response = data$y, covtype = "matern5_2", control = list(trace = FALSE))
+  # same scaling and settings as the analysis; the analysis keeps the best of the fits from five starting seeds
+  scaled     <- data.frame(x1 = (data$x1 + 1) / 2, x2 = (data$x2 + 1) / 2)
+  startSeeds <- jaspQualityControl:::.doeSurrogateStartSeeds(1)
+  expect_equal(startSeeds[1], 1)
+  expect_length(unique(startSeeds), 5)
+  fits <- lapply(startSeeds, function(seed) {
+    set.seed(seed)
+    DiceKriging::km(~1, design = scaled, response = data$y, covtype = "matern5_2", control = list(trace = FALSE))
+  })
+  direct <- fits[[which.max(vapply(fits, function(model) model@logLik, numeric(1)))]]
 
   ranges <- vapply(results[["results"]][["hyperparameterTable"]][["data"]], function(row) row[["rangeScaled"]], numeric(1))
   expect_equal(ranges, direct@covariance@range.val, tolerance = 1e-6)
@@ -159,9 +180,11 @@ test_that("Expected improvement on a grid equals the formula on DiceKriging pred
                   acquisitionFunction = "expectedImprovement", eiExploration = 0, ucbBeta = 2, candidatePoints = 400L,
                   numberOfSuggestions = 1L)
   fit <- list(model = model, u = u, y = y, lower = c(-1, -1), upper = c(1, 1))
-  suggestion <- jaspQualityControl:::.doeSurrogateSuggest(fit, NULL, options, seed = 11)
+  suggestion <- jaspQualityControl:::.doeSurrogateSuggest(fit, NULL, options, seed = 11, allowed = rep(TRUE, length(y)))
   set.seed(11)
   candidates <- jaspQualityControl:::.doeLhsRandom(400, 2)
+  # candidates closer than the minimum distance to a run are left out
+  candidates <- candidates[jaspQualityControl:::.doeSurrogateDistance(candidates, u) >= 0.02, ]
   candidateEi <- with(jaspQualityControl:::.doeSurrogatePredict(model, candidates),
                       jaspQualityControl:::.doeExpectedImprovement(mean, sd, max(y), 0, "maximize"))
   expect_gte(suggestion[["acquisition"]], max(candidateEi))
@@ -216,6 +239,173 @@ test_that("Suggestions satisfy the linear constraint", {
   }
 })
 
+test_that("The best value so far uses only runs inside the search region that satisfy the constraints", {
+  f <- function(a, b) a + b - 0.3 * (a - 1)^2
+  set.seed(11)
+  design <- 2 * jaspQualityControl:::.doeLhsRandom(12, 2)
+  data   <- data.frame(a = design[, 1], b = design[, 2], y = f(design[, 1], design[, 2]))
+  feasible <- data$a + data$b <= 1.5
+  # the best run overall violates the constraint
+  expect_false(feasible[which.max(data$y)])
+
+  options <- surrogateOptions("y", c("a", "b"), lower = c("0", "0"), upper = c("2", "2"), linearConstraints = "a + b <= 1.5",
+                              convergencePlot = TRUE)
+  results <- surrogateRun(data, options)
+  expect_identical(results[["status"]], "complete")
+  footnotes <- vapply(results[["results"]][["suggestionsTable"]][["footnotes"]], function(x) x[["text"]], character(1))
+  expect_match(footnotes, sprintf("best observed response \\(%s\\)", format(signif(max(data$y[feasible]), 6))), all = FALSE)
+  expect_match(footnotes, sprintf("%i runs lie outside the search region or violate the linear constraints", sum(!feasible)), all = FALSE)
+  expect_false(any(grepl("practically zero", footnotes)))
+  expect_gt(suggestionRows(results)[[1]][["acquisition"]], 0)
+  summaryRow <- results[["results"]][["modelSummaryTable"]][["data"]][[1]]
+  expect_equal(summaryRow[["bestResponse"]], max(data$y[feasible]))
+  expect_equal(summaryRow[["bestRow"]], which(feasible)[which.max(data$y[feasible])])
+
+  # the best so far in the convergence plot
+  plotObject <- results[["state"]][["figures"]][[results[["results"]][["convergencePlot"]][["data"]]]][["obj"]]
+  steps <- Filter(function(layer) inherits(layer$geom, "GeomStep"), plotObject$layers)[[1]]$data
+  expect_equal(max(steps$best), max(data$y[feasible]))
+
+  # runs outside narrower search bounds do not count either
+  results <- surrogateRun(data, surrogateOptions("y", c("a", "b"), lower = c("0", "0"), upper = c("1", "1")))
+  inside  <- data$a <= 1 & data$b <= 1
+  expect_equal(results[["results"]][["modelSummaryTable"]][["data"]][[1]][["bestResponse"]], max(data$y[inside]))
+  expect_gt(suggestionRows(results)[[1]][["acquisition"]], 0)
+})
+
+test_that("Without an allowed run the reference value is the best predicted mean in the feasible region", {
+  data <- data.frame(a = c(0.6, 1.9, 1.2, 0.9, 1.6, 1.4, 0.7, 2.0, 1.1, 1.8),
+                     b = c(1.5, 0.8, 1.9, 0.6, 1.3, 0.5, 2.0, 1.7, 1.1, 1.0))
+  data$y <- with(data, -(a - 0.3)^2 - (b - 0.2)^2)
+  expect_true(all(data$a + data$b > 0.8))
+  options <- surrogateOptions("y", c("a", "b"), lower = c("0", "0"), upper = c("2", "2"), linearConstraints = "a + b <= 0.8",
+                              convergencePlot = TRUE)
+  results <- surrogateRun(data, options)
+  expect_identical(results[["status"]], "complete")
+  footnotes <- vapply(results[["results"]][["suggestionsTable"]][["footnotes"]], function(x) x[["text"]], character(1))
+  expect_match(footnotes, "No run lies inside the search region and satisfies the linear constraints, so the expected improvement is over the best predicted mean", all = FALSE)
+  x <- suggestedInputs(results, 2)
+  expect_lte(sum(x), 0.8 + 1e-8)
+  expect_gt(suggestionRows(results)[[1]][["acquisition"]], 0)
+
+  # in a batch, the reference value does not drop below the best predicted mean in the feasible region
+  options$numberOfSuggestions <- 3L
+  set.seed(1)
+  model  <- DiceKriging::km(~1, design = data.frame(x1 = data$a / 2, x2 = data$b / 2), response = data$y, covtype = "matern5_2",
+                            control = list(trace = FALSE))
+  fit    <- list(model = model, u = cbind(data$a, data$b) / 2, y = data$y, lower = c(0, 0), upper = c(2, 2))
+  constraints <- jaspQualityControl:::.doeParseLinearConstraints("a + b <= 0.8", c("a", "b"))
+  batch  <- jaspQualityControl:::.doeSurrogateSuggest(fit, constraints, options, seed = 1, allowed = rep(FALSE, nrow(data)))
+  expect_identical(batch[["bestReference"]], "feasibleRegion")
+  expect_equal(nrow(batch[["x"]]), 3)
+  expect_true(all(rowSums(batch[["x"]]) <= 0.8 + 1e-8))
+  set.seed(1)
+  candidates <- jaspQualityControl:::.doeSurrogateCandidates(options$candidatePoints, 2, constraints, c(0, 0), c(2, 2))
+  firstBest  <- max(jaspQualityControl:::.doeSurrogatePredict(model, candidates[["u"]])[["mean"]])
+  expect_equal(batch[["best"]], firstBest)
+  # the second suggestion: model updated with the first one at its predicted mean; the reference is the better of the
+  # feasible-region value and that believed response
+  predict  <- jaspQualityControl:::.doeSurrogatePredict
+  believed <- predict(model, batch[["u"]][1, , drop = FALSE])[["mean"]]
+  updated  <- jaspQualityControl:::.doeSurrogateKm(rbind(fit$u, batch[["u"]][1, ]), c(fit$y, believed), options, 1,
+                                                   jaspQualityControl:::.doeSurrogateCovariance(model))
+  second   <- predict(updated, batch[["u"]][2, , drop = FALSE])
+  # the believed response is worse than the feasible-region value, so the reference matters here
+  expect_lt(believed, firstBest)
+  expect_equal(batch[["acquisition"]][2],
+               jaspQualityControl:::.doeExpectedImprovement(second$mean, second$sd, max(firstBest, believed), options$eiExploration, "maximize"),
+               tolerance = 1e-8)
+  summaryTable <- results[["results"]][["modelSummaryTable"]]
+  expect_null(summaryTable[["data"]][[1]][["bestRow"]])
+  expect_match(vapply(summaryTable[["footnotes"]], function(x) x[["text"]], character(1)), "there is no best observed run", all = FALSE)
+  expect_identical(results[["results"]][["convergencePlot"]][["status"]], "complete")
+})
+
+# noisy test function on [0, 5]^2, simulated
+batchData <- function() {
+  set.seed(5)
+  design <- 5 * jaspQualityControl:::.doeLhsRandom(15, 2)
+  data   <- data.frame(a = design[, 1], b = design[, 2])
+  data$y <- with(data, 10 - (a - 2)^2 - (b - 2.5)^2 + sin(2 * a)) + rnorm(15, sd = 0.2)
+  data
+}
+
+expectDistinctSuggestions <- function(results, data, width = 5) {
+  x <- suggestedInputs(results, 2) / width
+  u <- as.matrix(data[, c("a", "b")]) / width
+  expect_true(all(jaspQualityControl:::.doeSurrogateDistance(x, u) >= 0.02 - 1e-9))
+  if (nrow(x) > 1)
+    expect_gte(min(dist(x)), 0.02 - 1e-9)
+}
+
+test_that("Batches of confidence-bound suggestions do not repeat a setting", {
+  data <- batchData()
+  for (nugget in c(FALSE, TRUE)) {
+    options <- surrogateOptions("y", c("a", "b"), lower = c("0", "0"), upper = c("5", "5"), nuggetEstimate = nugget,
+                                acquisitionFunction = "upperConfidenceBound", goal = "minimize", numberOfSuggestions = 4L)
+    results <- surrogateRun(data, options)
+    expect_identical(results[["status"]], "complete")
+    expect_equal(length(suggestionRows(results)), 4, info = paste("nugget", nugget))
+    expectDistinctSuggestions(results, data)
+    footnotes <- vapply(results[["results"]][["suggestionsTable"]][["footnotes"]], function(x) x[["text"]], character(1))
+    expect_match(footnotes, "Suggestions keep a distance of at least 0.02", all = FALSE)
+    expect_false(any(grepl("leading minor", footnotes)))
+  }
+})
+
+test_that("An expected improvement of zero everywhere gives a warning and distinct suggestions", {
+  data    <- batchData()
+  options <- surrogateOptions("y", c("a", "b"), lower = c("0", "0"), upper = c("5", "5"), eiExploration = 1000,
+                              numberOfSuggestions = 3L)
+  results <- surrogateRun(data, options)
+  expect_identical(results[["status"]], "complete")
+  expect_equal(length(suggestionRows(results)), 3)
+  expectDistinctSuggestions(results, data)
+  footnotes <- results[["results"]][["suggestionsTable"]][["footnotes"]]
+  warning   <- Filter(function(x) grepl("practically zero in the whole feasible search region", x[["text"]]), footnotes)
+  expect_length(warning, 1L)
+})
+
+test_that("A small feasible region gets further candidate points", {
+  set.seed(2)
+  design <- jaspQualityControl:::.doeLhsRandom(12, 2)
+  data   <- data.frame(a = design[, 1], b = design[, 2])
+  data$y <- with(data, -(a - 0.3)^2 - (b - 0.6)^2)
+  options <- surrogateOptions("y", c("a", "b"), lower = c("0", "0"), upper = c("1", "1"), linearConstraints = "a + b <= 0.03",
+                              candidatePoints = 1000L)
+  results <- surrogateRun(data, options)
+  expect_identical(results[["results"]][["suggestionsTable"]][["status"]], "complete")
+  x <- suggestedInputs(results, 2)
+  expect_true(all(rowSums(x) <= 0.03 + 1e-8 & x >= 0))
+  footnotes <- vapply(results[["results"]][["suggestionsTable"]][["footnotes"]], function(x) x[["text"]], character(1))
+  expect_match(footnotes, "Only a small part of the search region satisfies the linear constraints: [0-9]+ of [0-9,]+ random points do", all = FALSE)
+
+  # the candidates: at least 100 feasible points, and an error that says how many points were tried if there are none
+  set.seed(1)
+  constraints <- jaspQualityControl:::.doeParseLinearConstraints("a + b <= 0.03", c("a", "b"))
+  candidates  <- jaspQualityControl:::.doeSurrogateCandidates(1000, 2, constraints, c(0, 0), c(1, 1))
+  expect_gte(nrow(candidates[["u"]]), 100)
+  expect_true(all(rowSums(candidates[["u"]]) <= 0.03 + 1e-10))
+  expect_error(jaspQualityControl:::.doeSurrogateCandidates(1000, 2, jaspQualityControl:::.doeParseLinearConstraints("a + b <= -1", c("a", "b")),
+                                                            c(0, 0), c(1, 1), maximumDraws = 3e4),
+               "None of 31,000 random points in the search region satisfies the linear constraints")
+})
+
+test_that("A numerically singular covariance matrix gives an advice instead of the error of the Cholesky decomposition", {
+  set.seed(2)
+  design <- jaspQualityControl:::.doeLhsRandom(10, 2)
+  data   <- data.frame(a = design[, 1], b = design[, 2])
+  data$a[2] <- data$a[1]
+  data$b[2] <- data$b[1] + 1e-9
+  data$y <- data$a + data$b^2
+  results <- surrogateRun(data, surrogateOptions("y", c("a", "b")))
+  message <- results[["results"]][["modelSummaryTable"]][["error"]][["errorMessage"]]
+  expect_match(message, "numerically singular")
+  expect_match(message, "Estimate nugget")
+  expect_false(grepl("leading minor", message))
+  expect_identical(jaspQualityControl:::.doeSurrogateFitErrorMessage("other problem"), "The Kriging model could not be fitted: other problem")
+})
+
 #### Example data ####
 
 test_that("Example data: noisy response with a nugget and a constraint", {
@@ -237,11 +427,14 @@ test_that("Example data: noisy response with a nugget and a constraint", {
   expect_equal(nrow(x), 2)
   expect_true(all(rowSums(x) <= 5 + 1e-8))
 
-  # leave-one-out statistics equal those of DiceKriging
+  # leave-one-out statistics equal those of DiceKriging (best of the fits from the five starting seeds)
   scaled <- data.frame(x1 = data$x1 / 5, x2 = data$x2 / 5)
-  set.seed(1)
-  direct <- DiceKriging::km(~1, design = scaled, response = data$Score, covtype = "matern5_2", nugget.estim = TRUE,
-                            control = list(trace = FALSE))
+  fits   <- lapply(jaspQualityControl:::.doeSurrogateStartSeeds(1), function(seed) {
+    set.seed(seed)
+    DiceKriging::km(~1, design = scaled, response = data$Score, covtype = "matern5_2", nugget.estim = TRUE, control = list(trace = FALSE))
+  })
+  direct <- fits[[which.max(vapply(fits, function(model) model@logLik, numeric(1)))]]
+  expect_equal(summaryRow[["logLik"]], direct@logLik, tolerance = 1e-6)
   loo    <- DiceKriging::leaveOneOut.km(direct, type = "UK", trend.reestim = TRUE)
   looRow <- results[["results"]][["leaveOneOutTable"]][["data"]][[1]]
   expect_equal(looRow[["rmse"]], sqrt(mean((data$Score - loo$mean)^2)), tolerance = 1e-6)
@@ -260,7 +453,7 @@ test_that("Example data: noisy response with a nugget and a constraint", {
   expect_equal(predict(direct, newPoints)[["sd"]]^2, reference$sd^2 - direct@covariance@nugget, tolerance = 1e-8)
   # the expected improvement is relative to the best smoothed mean at the runs
   expect_match(vapply(results[["results"]][["suggestionsTable"]][["footnotes"]], function(x) x[["text"]], character(1)),
-               sprintf("best predicted mean at the observed runs \\(%s\\)", format(signif(max(smoothed), 6))), all = FALSE)
+               sprintf("best predicted mean at the runs \\(%s\\)", format(signif(max(smoothed), 6))), all = FALSE)
 
   for (plot in c("predictedMeanPlot", "acquisitionPlot", "infillPathPlot", "convergencePlot", "observedVsPredictedPlot",
                  "constrainedSpacePlot", "dashboardPlot"))
@@ -275,16 +468,47 @@ test_that("Example data: noisy response with a nugget and a constraint", {
 test_that("Plot axes: the selected inputs, otherwise the first (other) input; the rest is held at the chosen values", {
   axes <- jaspQualityControl:::.doeSurrogatePlotAxes
   fit  <- list(x = cbind(a = c(1, 2, 3), b = c(4, 5, 6), c = c(7, 8, 9)), y = c(2, 5, 1), lower = c(0, 0, 0), upper = c(4, 10, 20))
+  allowed <- rep(TRUE, 3)
   options <- list(plotHorizontalInput = "c", plotVerticalInput = "a", plotOtherInputsAt = "bestObserved", goal = "maximize")
-  expect_equal(axes(fit, options)[c("axes", "held")], list(axes = c(3, 1), held = 2))
-  expect_equal(axes(fit, options)[["values"]], c(2, 5, 8))
+  expect_equal(axes(fit, options, allowed)[c("axes", "held")], list(axes = c(3, 1), held = 2))
+  expect_equal(axes(fit, options, allowed)[["values"]], c(2, 5, 8))
+  # the best run outside the search region or violating the constraints is not used
+  expect_equal(axes(fit, options, c(TRUE, FALSE, TRUE))[["values"]], c(1, 4, 7))
+  expect_equal(axes(fit, options, rep(FALSE, 3))[c("values", "heldAt")], list(values = c(2, 5, 10), heldAt = "center"))
+  # the slice through a suggestion
+  expect_equal(axes(fit, options, allowed, suggestion = c(3.5, 9, 1))[c("values", "heldAt")], list(values = c(3.5, 9, 1), heldAt = "suggestion"))
   options$plotVerticalInput <- "c"
-  expect_equal(axes(fit, options)[["axes"]], c(3, 1))
+  expect_equal(axes(fit, options, allowed)[["axes"]], c(3, 1))
   options$plotHorizontalInput <- ""
   options$plotVerticalInput   <- ""
   options$plotOtherInputsAt   <- "center"
   options$goal                <- "minimize"
-  expect_equal(axes(fit, options)[c("axes", "held", "values")], list(axes = c(1, 2), held = 3, values = c(2, 5, 10)))
+  expect_equal(axes(fit, options, allowed)[c("axes", "held", "values")], list(axes = c(1, 2), held = 3, values = c(2, 5, 10)))
+  # a selection that is not one of the inputs is an error, not silently replaced
+  options$plotHorizontalInput <- "d"
+  expect_error(axes(fit, options, allowed), "'d' is not one of the inputs")
+})
+
+test_that("Three inputs: the acquisition and constraint plots show the slice through the first suggestion", {
+  set.seed(31)
+  design <- 4 * jaspQualityControl:::.doeLhsRandom(20, 3)
+  data   <- data.frame(a = design[, 1], b = design[, 2], c = design[, 3])
+  data$y <- with(data, 8 - (a - 1.5)^2 - (b - 2)^2 - 0.5 * (c - 1)^2)
+  options <- surrogateOptions("y", c("a", "b", "c"), lower = c("0", "0", "0"), upper = c("4", "4", "4"),
+                              linearConstraints = "a + b + c <= 6", predictedMeanPlot = TRUE, acquisitionPlot = TRUE,
+                              constrainedSpacePlot = TRUE)
+  results <- surrogateRun(data, options)
+  expect_identical(results[["status"]], "complete")
+  for (plot in c("predictedMeanPlot", "acquisitionPlot", "constrainedSpacePlot"))
+    expect_identical(results[["results"]][[plot]][["status"]], "complete", info = plot)
+  suggestion <- suggestedInputs(results, 3)
+  note <- results[["results"]][["sliceNote"]][["text"]]
+  expect_match(note, sprintf("slice through the first suggested run \\(c = %s\\)", format(signif(suggestion[1, 3], 4))), fixed = FALSE)
+  expect_match(note, "projected onto the slice")
+  # the constraint boundary in the slice: a + b = 6 - c of the suggestion
+  plotObject <- results[["state"]][["figures"]][[results[["results"]][["constrainedSpacePlot"]][["data"]]]][["obj"]]
+  boundary   <- Filter(function(layer) inherits(layer$geom, "GeomAbline"), plotObject$layers)[[1]]$data
+  expect_equal(boundary$intercept, 6 - suggestion[1, 3], tolerance = 1e-8)
 })
 
 test_that("Surface plots show only the runs inside the search region", {
@@ -336,7 +560,12 @@ test_that("Invalid search bounds, constraints and too few runs give errors", {
   data$y <- data$x1 + data$x2^2
 
   results <- surrogateRun(data, surrogateOptions("y", c("x1", "x2"), lower = c("abc", "")))
-  expect_match(errorMessage(results), "lower search bound of x1 \\('abc'\\) is not a number")
+  expect_match(errorMessage(results), "lower search bound of x1 \\('abc'\\) is not a finite number")
+  # only decimal numbers: no hexadecimal numbers or infinity
+  results <- surrogateRun(data, surrogateOptions("y", c("x1", "x2"), upper = c("0x10", "")))
+  expect_match(errorMessage(results), "upper search bound of x1 \\('0x10'\\) is not a finite number")
+  results <- surrogateRun(data, surrogateOptions("y", c("x1", "x2"), upper = c("", "Inf")))
+  expect_match(errorMessage(results), "upper search bound of x2 \\('Inf'\\) is not a finite number")
 
   results <- surrogateRun(data, surrogateOptions("y", c("x1", "x2"), lower = c("", "1"), upper = c("", "0.5")))
   expect_match(errorMessage(results), "lower search bound of x2 \\(1\\) must be smaller than its upper search bound \\(0.5\\)")

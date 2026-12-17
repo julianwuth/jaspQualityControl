@@ -164,7 +164,7 @@ doeSpaceFillingDesignInternal <- function(jaspResults, dataset, options, ...) {
   for (i in seq_len(nrow(factors)))
     tb$addColumnInfo(name = paste0("x", i), title = factors[["name"]][i], type = "number")
   if (options[["codedOutput"]])
-    tb$addFootnote(gettext("Factor levels in coded units: 0 is the low and 1 the high value of a factor."))
+    tb$addFootnote(gettext("Factor levels on the unit interval [0, 1]: 0 is the low and 1 the high value of a factor."))
   tb$setData(design)
   jaspResults[["designTable"]] <- tb
 }
@@ -176,7 +176,8 @@ doeSpaceFillingDesignInternal <- function(jaspResults, dataset, options, ...) {
 
   maximin <- options[["lhsType"]] == "maximin"
   tb <- createJaspTable(title = gettext("Design Criteria"), position = 3L)
-  tb$dependOn(options = c(.doeSpaceFillingDesignDependencies(options), "factors", "designCriteriaTable"))
+  # the criteria are computed on the design in the unit cube, which does not depend on the factor names and limits
+  tb$dependOn(options = c(.doeSpaceFillingDesignDependencies(options), "designCriteriaTable"))
   tb$addColumnInfo(name = "criterion", title = gettext("Criterion"), type = "string")
   if (maximin)
     tb$addColumnInfo(name = "start", title = gettext("Random start"), type = "number")
@@ -193,7 +194,7 @@ doeSpaceFillingDesignInternal <- function(jaspResults, dataset, options, ...) {
     rows[["start"]] <- c(start[["minDistance"]], start[["maxAbsCorrelation"]])
   }
   tb$setData(rows)
-  tb$addFootnote(gettext("Euclidean distance in coded units, with every factor scaled to the interval from 0 to 1. A larger minimum distance means that no two runs are close to each other; a correlation near 0 means that the factors vary independently of each other."))
+  tb$addFootnote(gettext("Euclidean distance with every factor scaled to the unit interval [0, 1]. A larger minimum distance means that no two runs are close to each other; a correlation near 0 means that the factors vary independently of each other."))
   if (maximin)
     tb$addFootnote(gettext("The random start is the Latin hypercube from which the maximin search started."))
 }
@@ -287,7 +288,10 @@ doeSpaceFillingDesignInternal <- function(jaspResults, dataset, options, ...) {
         strip.background = ggplot2::element_blank(),
         strip.text       = ggplot2::element_text(size = 16),
         panel.spacing    = ggplot2::unit(1.5, "lines"),
-        axis.text        = ggplot2::element_text(size = 12)
+        axis.text        = ggplot2::element_text(size = 12),
+        # vertical labels on the horizontal axes: horizontal labels of neighbouring panels (e.g. "1000" next to "0.000")
+        # would overlap, and the last label would be cut off at the right edge
+        axis.text.x      = ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5)
       )
   }
   return(p)
