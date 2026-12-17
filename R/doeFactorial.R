@@ -706,8 +706,8 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
   }
 
   blocked <- options[["factorialType"]] == "factorialTypeDefault" && designSpec[["blocks"]] > 1
-  if (blocked && designSpec[["centerpoints"]] > 0) {
-    standardOrder <- .doeFactorialBlockedStandardOrder(runOrderInfo, designSpec[["runs"]], designSpec[["replications"]])
+  if (twoLevelDesign && designSpec[["centerpoints"]] > 0) {
+    standardOrder <- .doeFactorialCenterPointStandardOrder(runOrderInfo, designSpec[["runs"]], designSpec[["replications"]])
   }
   outDesign <- if (blocked) dfDesign[2:(nrow(df)+1)] else dfDesign[1:nrow(df)]
   colnames(outDesign) <- .doeFactorialFactorKeys(df[["name"]])
@@ -733,10 +733,10 @@ doeFactorialInternal <- function(jaspResults, dataset, options, ...) {
   return(result)
 }
 
-# FrF2 labels the runs of a blocked design "<run>.<block>.<run in block>" and its centre points "0.<block>.0", so the factor
-# level codes of these labels are no run numbers. The factorial runs keep their run number (as without centre points), the
-# centre points of every replicate are numbered after its factorial runs, block by block (as Minitab puts them after the corner points)
-.doeFactorialBlockedStandardOrder <- function(runOrderInfo, nRuns, replications) {
+# FrF2 labels the centre points "0" (blocked designs: runs "<run>.<block>.<run in block>", centre points "0.<block>.0"), so the
+# factor level codes of these labels are no run numbers. The factorial runs keep their run number (as without centre points), the
+# centre points of every replicate are numbered after its factorial runs, block by block (after the corner points)
+.doeFactorialCenterPointStandardOrder <- function(runOrderInfo, nRuns, replications) {
   labels <- strsplit(as.character(runOrderInfo[["run.no.in.std.order"]]), ".", fixed = TRUE)
   run <- as.numeric(vapply(labels, `[`, character(1), 1))
   block <- as.numeric(vapply(labels, `[`, character(1), 2))

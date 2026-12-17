@@ -1,4 +1,4 @@
-context("DoE Factorial Design: standard order of blocked designs with centre points")
+context("DoE Factorial Design: standard order of designs with centre points")
 
 # Blocked designs label their runs "<run>.<block>.<run in block>" and their centre points "0.<block>.0" (FrF2),
 # the Standard Order numbers every run once: the factorial runs keep their number, the centre points follow them, block by block
@@ -31,7 +31,7 @@ blockedStandardOrderDesign <- function(options) {
   set.seed(1)
   results <- runAnalysis("doeFactorial", "debug.csv", options)
   design <- do.call(rbind, lapply(results[["results"]][["displayDesign"]][["data"]], as.data.frame))
-  design[c("ro", "sro", "A", "B", "C", "Block")]
+  design[intersect(c("ro", "sro", "A", "B", "C", "Block"), names(design))]
 }
 
 standardDesign   <- blockedStandardOrderDesign(blockedStandardOrderOptions())
@@ -79,4 +79,26 @@ test_that("Replicated blocked design with centre points: Standard Order numbers 
   for (r in 1:2)
     expect_equal(sort(design[["sro"]][design[["Replication"]] == r]), 1:12)
   expect_true(all(design[["sro"]][design[["A"]] == 0] > 8))
+})
+
+test_that("Unblocked design with centre points: Standard Order numbers every run once", {
+  # the centre points are labelled "0" (FrF2), whose factor level code is 1
+  design <- blockedStandardOrderDesign(blockedStandardOrderOptions(blocks = "1"))
+  expect_equal(design[["sro"]], 1:10)
+  expect_true(all(design[design[["sro"]] > 8, c("A", "B", "C")] == 0))
+  expect_true(all(design[design[["sro"]] <= 8, c("A", "B", "C")] != 0))
+  noCenter <- blockedStandardOrderDesign(blockedStandardOrderOptions(blocks = "1", centerpoints = 0))
+  expect_equal(design[1:8, c("sro", "A", "B", "C")], noCenter[c("sro", "A", "B", "C")])
+})
+
+test_that("Unblocked design with centre points in run order: every replicate numbers its runs once", {
+  options <- blockedStandardOrderOptions(blocks = "1", replications = 2, runOrder = "runOrderRandom")
+  set.seed(1)
+  results <- runAnalysis("doeFactorial", "debug.csv", options)
+  design <- do.call(rbind, lapply(results[["results"]][["displayDesign"]][["data"]], as.data.frame))
+  expect_equal(nrow(design), 20)
+  for (r in 1:2)
+    expect_equal(sort(design[["sro"]][design[["Replication"]] == r]), 1:10)
+  expect_true(all(design[["sro"]][design[["A"]] == 0] > 8))
+  expect_true(all(design[["sro"]][design[["A"]] != 0] <= 8))
 })
