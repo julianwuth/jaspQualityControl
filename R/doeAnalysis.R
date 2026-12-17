@@ -1205,7 +1205,7 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
                                                            roOptionsDf = roOptionsDf)
         if (outcomeType == "compDesi"| outcomeType == "individualDesirability")
           plottingWindowDf$y <- pmax(0, pmin(1, plottingWindowDf$y))
-        xBreaks <- jaspGraphs::getPrettyAxisBreaks(plottingWindowDf$x)
+        xBreaks <- .doeFittingAxisBreaks(plottingWindowDf$x, width = 220) # a panel of 300 pixels
         # Coordinates for the indication of the current parameter settings
         redPointCoordX <- currentPredValue
         if (redPointCoordX < min(dataset[[currentPred]]) | redPointCoordX > max(dataset[[currentPred]]))
@@ -1313,6 +1313,23 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     if (extrapolationNoteBol)
       confirmationTable$addFootnote(extrapolationNote)
   }
+}
+
+# Breaks of the horizontal axis of a factor in the optimization plot and the desirability heatmap: inside the plotted range
+# (breaks beyond it would widen the axis of the interactive plot) and few enough for their labels to fit next to each other
+# in the width of the panel (pixels; about 0.55 font size per character, one character of space between labels)
+.doeFittingAxisBreaks <- function(x, width) {
+  breaks <- NULL
+  for (n in 4:2) {
+    candidate <- pretty(x, n = n)
+    candidate <- candidate[candidate >= min(x) & candidate <= max(x)]
+    if (length(candidate) < 2)
+      next
+    breaks <- candidate
+    if (sum(nchar(format(breaks, trim = TRUE)) + 1) * 0.55 * jaspGraphs::graphOptions("fontsize") <= width)
+      break
+  }
+  if (is.null(breaks)) range(x) else breaks
 }
 
 .doeResponseOptimizerPredictionTable <- function(jaspResults, options, dataset, continuousPredictors, discretePredictors, blocks, covariates, readyModelPresent) {
@@ -1533,8 +1550,11 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     ggplot2::geom_raster() +
     ggplot2::geom_point(data = optimum, mapping = ggplot2::aes(x = x, y = y), inherit.aes = FALSE, shape = 21, size = 4,
                         fill = "red", colour = "black") +
-    ggplot2::scale_fill_viridis_c(name = gettext("Desirability"), limits = c(0, 1), direction = -1, na.value = "grey80") +
-    ggplot2::scale_x_continuous(name = jaspBase::decodeColNames(heatmap[["xVar"]]), breaks = jaspGraphs::getPrettyAxisBreaks(grid[["x"]])) +
+    # no label at the ends of the colour bar: the interactive plot draws the label at its top end over the title
+    ggplot2::scale_fill_viridis_c(name = gettext("Desirability"), limits = c(0, 1), breaks = c(0.2, 0.4, 0.6, 0.8), direction = -1,
+                                  na.value = "grey80") +
+    # the interactive plot leaves about half of the width of 560 pixels for the heatmap, next to the colour bar
+    ggplot2::scale_x_continuous(name = jaspBase::decodeColNames(heatmap[["xVar"]]), breaks = .doeFittingAxisBreaks(grid[["x"]], width = 260)) +
     ggplot2::scale_y_continuous(name = jaspBase::decodeColNames(heatmap[["yVar"]]), breaks = jaspGraphs::getPrettyAxisBreaks(grid[["y"]])) +
     jaspGraphs::geom_rangeframe() +
     jaspGraphs::themeJaspRaw(legend.position = "right") +

@@ -907,6 +907,8 @@ Form
 					source:					"responsesResponseOptimizer"
 					listViewType:			JASP.AssignedVariables
 					draggable:				false
+					// the width of a list is that of its parent, which, for the only control in a check box, is that of the list
+					width:					260 * preferencesModel.uiScale
 					preferredHeight:		jaspTheme.smallDefaultVariablesFormHeight
 					rowComponentTitle:		qsTr("Observed values")
 					rowComponent: TextField
@@ -982,6 +984,7 @@ Form
 				DropDown
 				{
 					name:					"optimizationHeatmapHorizontalFactor"
+					id:						optimizationHeatmapHorizontalFactor
 					label:					qsTr("Horizontal axis")
 					info:					qsTr("The continuous factor on the horizontal axis of the heatmap.")
 					source:					designType.currentValue == "factorialDesign" ? ["continuousFactorsFactorial"] : ["continuousFactorsResponseSurface"]
@@ -995,6 +998,16 @@ Form
 					info:					qsTr("The continuous factor on the vertical axis of the heatmap; it must differ from the factor on the horizontal axis.")
 					source:					designType.currentValue == "factorialDesign" ? ["continuousFactorsFactorial"] : ["continuousFactorsResponseSurface"]
 					indexDefaultValue:		1
+
+					// The list of factors is empty when the form is made, so the start index 1 is lost and both axes would get the
+					// first factor. When the factors change, the vertical axis moves to another factor if it equals the horizontal
+					// one (later, once both have taken their values, so that the values of a saved analysis are kept).
+					function differFromHorizontalFactor()
+					{
+						if (count > 1 && currentValue === optimizationHeatmapHorizontalFactor.currentValue)
+							currentIndex = optimizationHeatmapHorizontalFactor.currentIndex === 0 ? 1 : 0;
+					}
+					onCountChanged:			Qt.callLater(differFromHorizontalFactor)
 				}
 
 				IntegerField
@@ -1039,6 +1052,8 @@ Form
 				source:						designType.currentValue == "factorialDesign" ? ["continuousFactorsFactorial"] : ["continuousFactorsResponseSurface"]
 				listViewType:				JASP.AssignedVariables
 				draggable:					false
+				// wide enough for the label next to the title of the bounds, and for the factor names next to the two fields
+				width:						230 * preferencesModel.uiScale
 				preferredHeight:			jaspTheme.smallDefaultVariablesFormHeight
 				rowComponentTitle:			qsTr("Lower / upper bound")
 				rowComponent: Row

@@ -284,6 +284,23 @@ test_that("Desirability heatmap: the marker is at the best solution found and th
   expect_match(note, "The red point marks the best solution found.", fixed = TRUE)
 })
 
+test_that("Desirability heatmap and optimization plot: axis breaks inside the plotted range whose labels fit", {
+  plot   <- heatmapPlot(heatmapResults)
+  scales <- ggplot2::ggplot_build(plot)[["layout"]][["panel_params"]][[1]]
+  expect_equal(scales[["x"]][["breaks"]][!is.na(scales[["x"]][["breaks"]])], c(-1, -0.5, 0, 0.5, 1))
+  # the colour bar has no label at its ends
+  fill <- plot[["scales"]][["get_scales"]]("fill")
+  expect_equal(fill[["get_breaks"]](), c(0.2, 0.4, 0.6, 0.8))
+
+  breaks <- jaspQualityControl:::.doeFittingAxisBreaks
+  # breaks beyond the range would widen the axis of the interactive plot
+  expect_equal(breaks(c(116.36, 183.64), width = 220), c(120, 140, 160, 180))
+  expect_equal(breaks(c(129.36, 170.64), width = 220), c(130, 140, 150, 160, 170))
+  # four-digit labels: fewer breaks
+  expect_equal(breaks(c(1000, 2000), width = 220), c(1000, 1500, 2000))
+  expect_equal(breaks(c(900, 1500), width = 260), c(1000, 1200, 1400))
+})
+
 test_that("Desirability heatmap: other axis pair and the held value of the third factor", {
   set.seed(1)
   results <- doeRun(faceCentredCcd, ccdHeatmapOptions(horizontal = "x2", vertical = "x1", gridPoints = 10, region = list()), view = FALSE)
