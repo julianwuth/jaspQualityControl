@@ -529,7 +529,7 @@ test_that("Surface plots show only the runs inside the search region", {
   expect_equal(nrow(runs[[1]]), sum(data$a >= 1 & data$a <= 9 & data$b >= 1 & data$b <= 9))
 })
 
-test_that("Plots with constraints: one opaque raster, infeasible cells grey; legends below the infill path and constraint plots", {
+test_that("Plots with constraints: one opaque raster, infeasible cells grey; one legend on the right of the infill path and constraint plots", {
   data <- data.frame(a = c(0.2, 1.1, 2.3, 3.4, 4.6, 5.5, 6.7, 7.4, 8.6, 9.5, 0.9, 5.1),
                      b = c(5.3, 9.1, 1.7, 7.6, 3.2, 0.4, 6.4, 2.6, 8.4, 4.4, 2.1, 6.9))
   data$y <- with(data, -(a - 4)^2 - (b - 5)^2)
@@ -537,8 +537,9 @@ test_that("Plots with constraints: one opaque raster, infeasible cells grey; leg
                               constrainedSpacePlot = TRUE)
   results <- surrogateRun(data, options)
   plotObject <- function(name) results[["state"]][["figures"]][[results[["results"]][[name]][["data"]]]][["obj"]]
+  # below the plot, the interactive plot draws the legend over the title of the horizontal axis
   for (name in c("infillPathPlot", "constrainedSpacePlot"))
-    expect_identical(plotObject(name)$theme$legend.position, "bottom", info = name)
+    expect_identical(plotObject(name)$theme$legend.position, "right", info = name)
 
   # a semi-transparent raster on top would make the conversion to the interactive plot very slow
   for (name in c("acquisitionPlot", "constrainedSpacePlot")) {
@@ -551,6 +552,43 @@ test_that("Plots with constraints: one opaque raster, infeasible cells grey; leg
   expect_true(any(infeasible))
   expect_true(all(is.na(acquisition$z[infeasible])))
   expect_false(anyNA(acquisition$z[acquisition$x + acquisition$y < 12 - 1e-6]))
+  # the interactive plot leaves out missing cells, so the region that violates the constraint is also a grey polygon on top
+  layers <- plotObject("acquisitionPlot")$layers
+  geoms  <- vapply(layers, function(layer) class(layer$geom)[1], character(1))
+  expect_gt(which(geoms == "GeomPolygon"), which(geoms == "GeomRaster"))
+  polygon <- layers[[which(geoms == "GeomPolygon")]]
+  expect_identical(polygon$aes_params$fill, "grey75")
+  # the search region is the range of the data (0.2 to 9.5 and 0.4 to 9.1); the raster reaches half a cell beyond it
+  halfCell <- c(9.3, 8.7) / (options$plotGridPoints - 1) / 2
+  corner   <- c(9.5, 9.1) + halfCell
+  expect_true(all(polygon$data$x + polygon$data$y >= 12 - 1e-8))
+  expect_true(any(abs(polygon$data$x - corner[1]) < 1e-8 & abs(polygon$data$y - corner[2]) < 1e-8))
+  expect_equal(nrow(polygon$data), 3L) # the corner and the two points where the boundary leaves the plotted rectangle
+})
+
+test_that("Interactive plots: one legend entry per type of point, titled dashboard panels", {
+  skip_if_not(exists("convertGgplotToPlotly", envir = asNamespace("jaspGraphs")), "jaspGraphs without interactive plots")
+  data <- data.frame(a = c(0.2, 1.1, 2.3, 3.4, 4.6, 5.5, 6.7, 7.4, 8.6, 9.5, 0.9, 5.1),
+                     b = c(5.3, 9.1, 1.7, 7.6, 3.2, 0.4, 6.4, 2.6, 8.4, 4.4, 2.1, 6.9))
+  data$y <- with(data, -(a - 4)^2 - (b - 5)^2)
+  options <- surrogateOptions("y", c("a", "b"), linearConstraints = "a + b <= 12", infillPathPlot = TRUE,
+                              constrainedSpacePlot = TRUE, dashboardPlot = TRUE, numberOfInitialRuns = 8L)
+  results <- surrogateRun(data, options)
+  plotObject <- function(name) results[["state"]][["figures"]][[results[["results"]][[name]][["data"]]]][["obj"]]
+  # with separate legends for fill and shape, the entries were labelled with both values, e.g. "(Run,1)"
+  legendEntries <- function(name) {
+    traces <- jaspGraphs::convertGgplotToPlotly(plotObject(name), returnJSON = FALSE)$x$data
+    unlist(lapply(Filter(function(trace) isTRUE(trace$showlegend), traces), `[[`, "name"))
+  }
+  expect_identical(legendEntries("infillPathPlot"), c("Initial design", "Later run", "Suggested next run"))
+  expect_identical(legendEntries("constrainedSpacePlot"), c("Feasible", "Violates constraints", "Suggested next run"))
+
+  # the dashboard is not converted to an interactive plot, which would show one of the four panel titles and draw the
+  # colour bars of both surfaces and the legends at the same place
+  dashboard <- plotObject("dashboardPlot")
+  expect_false(inherits(dashboard, "jaspMatrixPlot"))
+  expect_identical(vapply(dashboard$subplots, function(panel) panel$labels$title, character(1)),
+                   c("Predicted mean", "Acquisition function", "Infill path", "Convergence"))
 })
 
 #### Input checks ####

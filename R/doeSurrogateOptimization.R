@@ -979,7 +979,8 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
     anyPlot <- TRUE
     if (!is.null(jaspResults[[spec[["name"]]]]))
       next
-    width <- if (spec[["name"]] == "dashboardPlot") 900 else 500
+    # the infill path and constrained space plots have their legend on the right
+    width <- switch(spec[["name"]], dashboardPlot = 900, infillPathPlot = , constrainedSpacePlot = 600, 500)
     plot  <- createJaspPlot(title = spec[["title"]], width = width, height = if (spec[["name"]] == "dashboardPlot") 760 else 400)
     plot$position <- spec[["position"]]
     plot$dependOn(c(spec[["deps"]], spec[["name"]]))
@@ -1133,13 +1134,24 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
 
   v  <- axes[["axes"]][2]
   df <- data.frame(x = grid[["x"]][, h], y = grid[["x"]][, v], z = z)
-  # the cells that violate the constraints are grey (missing values of the fill scale); a semi-transparent raster on top
-  # would be converted cell by cell to the interactive plot, which takes very long
-  if (what == "acquisition" && any(!feasible))
+  # the cells that violate the constraints are grey: missing values of the fill scale. The interactive plot leaves out
+  # missing cells, so the region that violates each constraint is also drawn as a grey polygon on the raster (a raster
+  # or tiles would be converted cell by cell to the interactive plot, which takes very long)
+  infeasibleCells <- what == "acquisition" && any(!feasible)
+  if (infeasibleCells)
     df$z[!feasible] <- NA
-  p  <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y)) +
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y)) +
     ggplot2::geom_raster(ggplot2::aes(fill = z)) +
-    ggplot2::scale_fill_viridis_c(name = fillTitle, na.value = "grey75")
+    # a long title of the colour bar would make the interactive plot narrow
+    ggplot2::scale_fill_viridis_c(name = .doeSurrogateWrapTitle(fillTitle), na.value = "grey75")
+  if (infeasibleCells) {
+    halfCell <- (fit[["upper"]][c(h, v)] - fit[["lower"]][c(h, v)]) / (2 * (options[["plotGridPoints"]] - 1))
+    polygons <- .doeSurrogateInfeasiblePolygons(result[["constraints"]], axes,
+                                                xRange = c(fit[["lower"]][h] - halfCell[1], fit[["upper"]][h] + halfCell[1]),
+                                                yRange = c(fit[["lower"]][v] - halfCell[2], fit[["upper"]][v] + halfCell[2]))
+    if (!is.null(polygons))
+      p <- p + ggplot2::geom_polygon(data = polygons, ggplot2::aes(x = x, y = y, group = constraint), fill = "grey75", inherit.aes = FALSE)
+  }
   if (isTRUE(stats::sd(df$z, na.rm = TRUE) > 0))
     p <- p + ggplot2::geom_contour(data = df[!is.na(df$z), , drop = FALSE], ggplot2::aes(z = z), color = "white", alpha = 0.6, bins = 8)
   # runs outside the search region (narrower bounds than the data) would widen the axes beyond the surface
@@ -1151,6 +1163,40 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   p <- p + ggplot2::scale_x_continuous(name = .doeSurrogateInputLabel(fit, h), expand = c(0, 0)) +
     ggplot2::scale_y_continuous(name = .doeSurrogateInputLabel(fit, v), expand = c(0, 0))
   .doeSurrogateTheme(p)
+}
+
+# The parts of the plotted rectangle (xRange by yRange) that violate the constraints in the slice: per constraint the
+# rectangle clipped to the half-plane where it is violated (a convex polygon). NULL when no constraint is violated in it.
+.doeSurrogateInfeasiblePolygons <- function(constraints, axes, xRange, yRange) {
+  h <- axes[["axes"]][1]
+  v <- axes[["axes"]][2]
+  corners  <- cbind(x = xRange[c(1, 2, 2, 1)], y = yRange[c(1, 1, 2, 2)])
+  polygons <- list()
+  for (i in seq_len(nrow(constraints[["A"]]))) {
+    a   <- constraints[["A"]][i, ]
+    rhs <- constraints[["b"]][i] - sum(a[axes[["held"]]] * axes[["values"]][axes[["held"]]])
+    excess  <- as.numeric(corners %*% a[c(h, v)] - rhs) # > 0: violated
+    polygon <- NULL
+    for (j in 1:4) { # clip the rectangle edge by edge
+      k <- j %% 4 + 1
+      if (excess[j] >= 0)
+        polygon <- rbind(polygon, corners[j, ])
+      if ((excess[j] > 0 && excess[k] < 0) || (excess[j] < 0 && excess[k] > 0))
+        polygon <- rbind(polygon, corners[j, ] + excess[j] / (excess[j] - excess[k]) * (corners[k, ] - corners[j, ]))
+    }
+    if (!is.null(polygon) && nrow(polygon) >= 3)
+      polygons[[length(polygons) + 1]] <- data.frame(x = polygon[, 1], y = polygon[, 2], constraint = i)
+  }
+  if (length(polygons) == 0) NULL else do.call(rbind, polygons)
+}
+
+# a title of more than 12 characters is put on two lines, broken at the space closest to its middle
+.doeSurrogateWrapTitle <- function(title) {
+  spaces <- gregexpr(" ", title, fixed = TRUE)[[1]]
+  if (nchar(title) <= 12 || spaces[1] == -1)
+    return(title)
+  at <- spaces[which.min(abs(spaces - nchar(title) / 2))]
+  paste0(substr(title, 1, at - 1), "\n", substr(title, at + 1, nchar(title)))
 }
 
 .doeSurrogateObservedVsPredictedPlot <- function(fit, result, options) {
@@ -1180,8 +1226,7 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
          levels = c(gettext("Initial design"), gettext("Later run")))
 }
 
-# the legend is below the plot: on the right, its labels would be cut off at the default plot width
-.doeSurrogateInfillPathPlot <- function(fit, result, options, legend = "bottom") {
+.doeSurrogateInfillPathPlot <- function(fit, result, options) {
   axes     <- .doeSurrogatePlotAxes(fit, options, result[["allowed"]])
   h        <- axes[["axes"]][1]
   runType  <- .doeSurrogateRunType(fit, options)
@@ -1208,13 +1253,19 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   path     <- rbind(runs[pathIndex, c("x", "y")], nextRuns)
   segments <- data.frame(x = path$x[-nrow(path)], y = path$y[-nrow(path)], xend = path$x[-1], yend = path$y[-1])
 
+  # the runs and the suggestions are one layer with one variable for fill, shape and size, so that there is one legend:
+  # with a legend per aesthetic, the interactive plot labels the entries with the values of all of them, e.g. "(Run,1)"
+  pointTypes <- c(levels(runType), nextName)
+  points     <- rbind(data.frame(runs[c("x", "y")], type = as.character(runs[["type"]])),
+                      data.frame(nextRuns[c("x", "y")], type = rep(nextName, nrow(nextRuns))))
+  points[["type"]] <- factor(points[["type"]], levels = pointTypes)
   p <- ggplot2::ggplot() +
     ggplot2::geom_segment(data = segments, ggplot2::aes(x = x, y = y, xend = xend, yend = yend), color = "grey55",
                           arrow = ggplot2::arrow(length = ggplot2::unit(0.1, "inches"), type = "open")) +
-    ggplot2::geom_point(data = runs, ggplot2::aes(x = x, y = y, fill = type), shape = 21, size = 3, color = "black") +
-    ggplot2::geom_point(data = nextRuns, ggplot2::aes(x = x, y = y, shape = nextName), fill = "red", size = 4.5, color = "black") +
-    ggplot2::scale_fill_manual(name = NULL, values = c("white", "#56B4E9")[seq_len(nlevels(runType))]) +
-    ggplot2::scale_shape_manual(name = NULL, values = 23)
+    ggplot2::geom_point(data = points, ggplot2::aes(x = x, y = y, fill = type, shape = type, size = type), color = "black") +
+    ggplot2::scale_fill_manual(name = NULL, values = stats::setNames(c(c("white", "#56B4E9")[seq_len(nlevels(runType))], "red"), pointTypes)) +
+    ggplot2::scale_shape_manual(name = NULL, values = stats::setNames(c(rep(21, nlevels(runType)), 23), pointTypes)) +
+    ggplot2::scale_size_manual(name = NULL, values = stats::setNames(c(rep(3, nlevels(runType)), 4.5), pointTypes))
   if (any(later) && length(axes[["axes"]]) > 1)
     p <- p + ggrepel::geom_text_repel(data = runs[later, , drop = FALSE], ggplot2::aes(x = x, y = y, label = label), size = 3.5,
                                       seed = 1, min.segment.length = Inf, max.overlaps = Inf)
@@ -1222,7 +1273,8 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   yBreaks <- jaspGraphs::getPrettyAxisBreaks(c(runs$y, nextRuns$y, if (length(axes[["axes"]]) > 1) fit[["lower"]][v], if (length(axes[["axes"]]) > 1) fit[["upper"]][v]))
   p <- p + ggplot2::scale_x_continuous(name = xName, breaks = xBreaks, limits = range(xBreaks)) +
     ggplot2::scale_y_continuous(name = yName, breaks = yBreaks, limits = range(yBreaks))
-  .doeSurrogateTheme(p, legend = legend)
+  # the legend is on the right: below the plot, the interactive plot draws it over the title of the horizontal axis
+  .doeSurrogateTheme(p)
 }
 
 # the best so far is over the allowed runs (inside the search region, satisfying the constraints); other runs are open
@@ -1275,11 +1327,15 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   tolerance <- .doeConstraintTolerance(constraints, fit[["lower"]], fit[["upper"]])
   region    <- data.frame(x = grid[, 1], y = grid[, 2], shade = ifelse(.doeConstraintViolation(x, constraints) > tolerance, 1, 0))
 
+  # the runs (by status) and the suggestions are one layer with one variable for colour, shape and size, so that there
+  # is one legend (see .doeSurrogateInfillPathPlot)
   feasibleName   <- gettext("Feasible")
   infeasibleName <- gettext("Violates constraints")
-  runs <- data.frame(x = fit[["x"]][, h], y = fit[["x"]][, v],
-                     status = factor(ifelse(.doeConstraintViolation(fit[["x"]], constraints) > tolerance, infeasibleName, feasibleName),
-                                     levels = c(feasibleName, infeasibleName)))
+  nextName       <- gettext("Suggested next run")
+  pointTypes     <- c(feasibleName, infeasibleName, nextName)
+  points <- data.frame(x = c(fit[["x"]][, h], result[["x"]][, h]), y = c(fit[["x"]][, v], result[["x"]][, v]),
+                       type = factor(c(ifelse(.doeConstraintViolation(fit[["x"]], constraints) > tolerance, infeasibleName, feasibleName),
+                                       rep(nextName, nrow(result[["x"]]))), levels = pointTypes))
 
   # boundary of each constraint in the slice: a_h * x + a_v * y = b - sum of the held terms
   lines <- list()
@@ -1306,18 +1362,17 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
     if (nrow(vlines) > 0)
       p <- p + ggplot2::geom_vline(data = vlines, ggplot2::aes(xintercept = xintercept), linetype = "dashed")
   }
-  nextName <- gettext("Suggested next run")
   p <- p +
-    ggplot2::geom_point(data = runs, ggplot2::aes(x = x, y = y, color = status), size = 3) +
-    ggplot2::geom_point(data = data.frame(x = result[["x"]][, h], y = result[["x"]][, v]), ggplot2::aes(x = x, y = y, shape = nextName),
-                        fill = "red", size = 4.5, color = "black") +
-    ggplot2::scale_color_manual(name = NULL, values = stats::setNames(c("#009E73", "#D55E00"), c(feasibleName, infeasibleName))) +
-    ggplot2::scale_shape_manual(name = NULL, values = 23) +
+    # the fill (used by the diamond only) is not mapped: the fill scale is the one of the region
+    ggplot2::geom_point(data = points, ggplot2::aes(x = x, y = y, color = type, shape = type, size = type), fill = "red") +
+    ggplot2::scale_color_manual(name = NULL, values = stats::setNames(c("#009E73", "#D55E00", "black"), pointTypes)) +
+    ggplot2::scale_shape_manual(name = NULL, values = stats::setNames(c(16, 16, 23), pointTypes)) +
+    ggplot2::scale_size_manual(name = NULL, values = stats::setNames(c(3, 3, 4.5), pointTypes)) +
     ggplot2::scale_x_continuous(name = .doeSurrogateInputLabel(fit, h)) +
     ggplot2::scale_y_continuous(name = .doeSurrogateInputLabel(fit, v)) +
     ggplot2::coord_cartesian(xlim = c(fit[["lower"]][h], fit[["upper"]][h]), ylim = c(fit[["lower"]][v], fit[["upper"]][v]), expand = FALSE)
-  # with the legend below, the label of the highest break of the horizontal axis (at the plot edge) needs a right margin
-  .doeSurrogateTheme(p, legend = "bottom") + ggplot2::theme(plot.margin = ggplot2::margin(12, 18, 6, 6))
+  # the legend is on the right: below the plot, the interactive plot draws it over the title of the horizontal axis
+  .doeSurrogateTheme(p)
 }
 
 # predicted mean, acquisition, infill path and convergence in one figure
@@ -1325,9 +1380,11 @@ doeSurrogateOptimizationInternal <- function(jaspResults, dataset = NULL, option
   panels <- list(
     .doeSurrogateSurfacePlot(fit, options, "mean", result) + ggplot2::ggtitle(gettext("Predicted mean")),
     .doeSurrogateSurfacePlot(fit, options, "acquisition", result) + ggplot2::ggtitle(gettext("Acquisition function")),
-    .doeSurrogateInfillPathPlot(fit, result, options, legend = "right") + ggplot2::ggtitle(gettext("Infill path")),
+    .doeSurrogateInfillPathPlot(fit, result, options) + ggplot2::ggtitle(gettext("Infill path")),
     .doeSurrogateConvergencePlot(fit, result, options) + ggplot2::ggtitle(gettext("Convergence"))
   )
   panels <- lapply(panels, function(panel) panel + ggplot2::theme(plot.title = ggplot2::element_text(hjust = 0.5)))
-  jaspGraphs::ggMatrixPlot(plotList = panels, layout = matrix(1:4, nrow = 2, byrow = TRUE), removeXYlabels = "none")
+  # a figure that is not converted to an interactive plot: that would show only one of the panel titles and draw the colour
+  # bars of both surfaces and the legends at the same place
+  jaspGraphs:::jaspGraphsPlot$new(subplots = panels, layout = matrix(1:4, nrow = 2, byrow = TRUE))
 }
