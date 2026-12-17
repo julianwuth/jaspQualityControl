@@ -26,10 +26,12 @@ Form
 				+ qsTr("With type I sums of squares, and in balanced (orthogonal) designs, the term rows add up to their group row, and the group rows and Block add up to Model. With type II or III sums of squares in unbalanced designs this is generally not the case: when terms are correlated, part of the variation can be explained by several terms, and this shared part is not attributed to any single term.") + "\n\n"
 				+ "---\n"
 				+ "## " + qsTr("References") + "\n"
+				+ "- Box, G. E. P., Hunter, J. S., & Hunter, W. G. (2005). *Statistics for experimenters: Design, innovation, and discovery* (2nd ed.). Wiley." + "\n"
 				+ "- Fox, J., & Weisberg, S. (2019). *An R companion to applied regression* (3rd ed.). Sage." + "\n"
 				+ "- Langsrud, Ø. (2003). ANOVA for unbalanced data: Use Type II instead of Type III sums of squares. *Statistics and Computing, 13*(2), 163-167." + "\n"
 				+ "- Lenth, R. V. (1989). Quick and easy analysis of unreplicated factorials. *Technometrics, 31*(4), 469-473." + "\n"
 				+ "- Montgomery, D. C. (2017). *Design and analysis of experiments* (9th ed.). Wiley." + "\n"
+				+ "- Myers, R. H., Montgomery, D. C., & Anderson-Cook, C. M. (2016). *Response surface methodology: Process and product optimization using designed experiments* (4th ed.). Wiley." + "\n"
 				+ "\n---\n"
 				+ "## " + qsTr("R Packages") + "\n"
 				+ "- car\n"
@@ -452,6 +454,59 @@ Form
 		}
 	}
 
+	Section
+	{
+		title:		qsTr("Canonical analysis")
+		visible:	designType.currentValue == "responseSurfaceDesign"
+		info:		qsTr("Analysis of the fitted second-order surface in coded units (Box, Hunter & Hunter, 2005; Myers, Montgomery & Anderson-Cook, 2016). The analysis is over the continuous factors in the model: the predicted response is averaged over the levels of the discrete factors and blocks.")
+
+		CheckBox
+		{
+			name:								"canonicalAnalysis"
+			label:								qsTr("Stationary point and eigenanalysis")
+			info:								qsTr("Show the stationary point of the fitted surface, where all first derivatives are zero, in coded and uncoded units, with the predicted response and its standard error, and the eigenanalysis of the matrix B of the second-order coefficients (diagonal: squared terms; off-diagonal: half the two-factor interactions). All eigenvalues negative: the stationary point is a maximum; all positive: a minimum; mixed signs: a saddle point. An eigenvalue of zero means a ridge: a line or plane of stationary points (stationary ridge), or no stationary point at all (rising or falling ridge). Eigenvalues below 5% of the largest absolute eigenvalue are reported as close to zero: the surface is then nearly flat along that eigenvector and the stationary point is poorly determined. A note warns when the stationary point lies outside the range of the runs. Requires squared terms in the model; terms that the model leaves out count as zero, and models with terms of higher than second order in the continuous factors are not analysed.")
+
+			CheckBox
+			{
+				name:							"ridgeAnalysis"
+				label:							qsTr("Ridge analysis")
+				info:							qsTr("For radii from 0 to the maximum radius in the given steps, show the factor settings on the sphere of that radius around the design center (in coded units) where the predicted response is highest or lowest, with the predicted response and its standard error. Useful when the stationary point is a saddle point or lies outside the experimental region. A note warns about radii beyond the run farthest from the design center.")
+
+				DoubleField
+				{
+					name:						"ridgeAnalysisMaxRadius"
+					label:						qsTr("Maximum radius")
+					info:						qsTr("Largest radius of the ridge analysis, in coded units.")
+					defaultValue:				2
+					min:						0.01
+					max:						10
+				}
+
+				DoubleField
+				{
+					name:						"ridgeAnalysisStep"
+					label:						qsTr("Step")
+					info:						qsTr("Increase of the radius from one row to the next, in coded units.")
+					defaultValue:				0.25
+					min:						0.01
+					max:						10
+				}
+
+				DropDown
+				{
+					name:						"ridgeAnalysisGoal"
+					label:						qsTr("Goal")
+					info:						qsTr("Whether to search for the highest (maximize) or lowest (minimize) predicted response on each sphere.")
+					indexDefaultValue:			0
+					values: [
+						{ label: qsTr("Maximize"), value: "maximize"},
+						{ label: qsTr("Minimize"), value: "minimize"}
+					]
+				}
+			}
+		}
+	}
+
 		Section
 	{
 		title: qsTr("Plots")
@@ -601,6 +656,69 @@ Form
 					value:						5
 					min:						2
 					max:						10
+				}
+
+				CheckBox
+				{
+					name:						"contourSurfacePlotShowDesignPoints"
+					label:						qsTr("Show design points")
+					info:						qsTr("Contour plots only: mark the runs of the design. When continuous factors are held at a value (the slice), only the runs whose held factors are at that value (within 0.1% of their range) are shown; runs at all levels of the discrete factors and blocks are shown.")
+					checked:					true
+					enabled:					contourSurfacePlotType.value == "contourPlot"
+				}
+
+				CheckBox
+				{
+					name:						"contourSurfacePlotShowOptimum"
+					label:						qsTr("Show stationary point")
+					info:						qsTr("Contour plots only: mark the stationary point of the fitted second-order surface (see Canonical analysis) with a diamond when it lies within the plotted range. It lies on the plotted slice only when the other continuous factors are held at the stationary point.")
+					visible:					designType.currentValue == "responseSurfaceDesign"
+					enabled:					contourSurfacePlotType.value == "contourPlot"
+				}
+
+				RadioButtonGroup
+				{
+					name:						"contourSurfacePlotHoldAt"
+					id:							contourSurfacePlotHoldAt
+					title:						qsTr("Hold other continuous factors at")
+					info:						qsTr("The value at which continuous factors that are not on the axes of a plot are held (the slice of the surface that the plot shows). Covariates are always held at their mean; the prediction is averaged over the levels of the discrete factors and blocks.")
+
+					RadioButton
+					{
+						name:					"mean"
+						label:					qsTr("Mean")
+						info:					qsTr("The mean of the factor over the runs.")
+						checked:				true
+					}
+
+					RadioButton
+					{
+						name:					"optimum"
+						label:					qsTr("Stationary point")
+						info:					qsTr("Response surface designs only: the stationary point of the fitted second-order surface, in uncoded units (see Canonical analysis). It can lie outside the range of the runs; a note then says that the plots extrapolate.")
+						enabled:				designType.currentValue == "responseSurfaceDesign"
+					}
+
+					RadioButton
+					{
+						name:					"custom"
+						label:					qsTr("Custom values")
+						info:					qsTr("Enter a value for each continuous factor, in uncoded units.")
+					}
+				}
+
+				VariablesList
+				{
+					name:						"contourSurfacePlotHoldValues"
+					label:						qsTr("Factor")
+					info:						qsTr("The values at which the continuous factors are held, in uncoded units. A plot needs values for the factors that are not on its axes. A note says when a value lies outside the range of the runs.")
+					visible:					contourSurfacePlotHoldAt.value == "custom"
+					source:						designType.currentValue == "factorialDesign" ? ["continuousFactorsFactorial"] : ["continuousFactorsResponseSurface"]
+					listViewType:				JASP.AssignedVariables
+					draggable:					false
+					preferredHeight:			jaspTheme.smallDefaultVariablesFormHeight
+					rowComponentTitle:			qsTr("Value")
+					rowComponent:				TextField { name: "value"; fieldWidth: 40; defaultValue: "" }
 				}
 
 				Group

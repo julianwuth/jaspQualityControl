@@ -1,0 +1,191 @@
+{
+  "casesAcrossColumns": false,
+  "citation": [
+    "Myers, R. H., Montgomery, D. C., & Anderson-Cook, C. M. (2016). Response surface methodology: Process and product optimization using designed experiments (4th ed.). Wiley."
+  ],
+  "data": [
+    {
+      "coded1": 0,
+      "coded2": 0,
+      "coded3": 0,
+      "fit": 450.2728340425533,
+      "radius": 0,
+      "se": 0.43054870390926664,
+      "uncoded1": 0,
+      "uncoded2": 0,
+      "uncoded3": 0
+    },
+    {
+      "coded1": 0.17806036370966416,
+      "coded2": -0.15280035380941573,
+      "coded3": -0.08629344558713313,
+      "fit": 462.0461562716358,
+      "radius": 0.25,
+      "se": 0.4407366304002336,
+      "uncoded1": 0.17806036370966416,
+      "uncoded2": -0.15280035380941573,
+      "uncoded3": -0.08629344558713313
+    },
+    {
+      "coded1": 0.32396902062348976,
+      "coded2": -0.31554655794608294,
+      "coded3": -0.2132473761727219,
+      "fit": 471.9987038152217,
+      "radius": 0.5,
+      "se": 0.4797129266645156,
+      "uncoded1": 0.32396902062348976,
+      "uncoded2": -0.31554655794608294,
+      "uncoded3": -0.2132473761727219
+    },
+    {
+      "coded1": 0.4394653926514611,
+      "coded2": -0.4644012062554765,
+      "coded3": -0.3920480688514549,
+      "fit": 480.55717423352024,
+      "radius": 0.75,
+      "se": 0.5596042017146454,
+      "uncoded1": 0.4394653926514611,
+      "uncoded2": -0.4644012062554765,
+      "uncoded3": -0.3920480688514549
+    },
+    {
+      "coded1": 0.5242125532074348,
+      "coded2": -0.5825435634159833,
+      "coded3": -0.6211635821443097,
+      "fit": 488.1742166680883,
+      "radius": 1,
+      "se": 0.7011699148226652,
+      "uncoded1": 0.5242125532074348,
+      "uncoded2": -0.5825435634159833,
+      "uncoded3": -0.6211635821443097
+    },
+    {
+      "coded1": 0.5824317974761517,
+      "coded2": -0.6669923468517045,
+      "coded3": -0.8822666323339865,
+      "fit": 495.2892139314449,
+      "radius": 1.25,
+      "se": 0.9634560433709176,
+      "uncoded1": 0.5824317974761517,
+      "uncoded2": -0.6669923468517045,
+      "uncoded3": -0.8822666323339865
+    },
+    {
+      "coded1": 0.6220486503854085,
+      "coded2": -0.7254447451408461,
+      "coded3": -1.1561943600888323,
+      "fit": 502.2340126483037,
+      "radius": 1.5,
+      "se": 1.4011147242416415,
+      "uncoded1": 0.6220486503854085,
+      "uncoded2": -0.7254447451408461,
+      "uncoded3": -1.1561943600888323
+    },
+    {
+      "coded1": 0.6498900279898021,
+      "coded2": -0.7666783453396611,
+      "coded3": -1.432601572771248,
+      "fit": 509.21601473219414,
+      "radius": 1.75,
+      "se": 2.0210730045406327,
+      "uncoded1": 0.6498900279898021,
+      "uncoded2": -0.7666783453396611,
+      "uncoded3": -1.432601572771248
+    },
+    {
+      "coded1": 0.670327314375385,
+      "coded2": -0.7968119632258351,
+      "coded3": -1.7075573158352475,
+      "fit": 516.3565792592905,
+      "radius": 2,
+      "se": 2.8086621476539153,
+      "uncoded1": 0.670327314375385,
+      "uncoded2": -0.7968119632258351,
+      "uncoded3": -1.7075573158352475
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "For each radius, the factor settings with the highest predicted response on the sphere of that radius around the design center (0 in coded units). The radius is measured in coded units."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "Warning:",
+      "text": "Radii larger than 1.73205, the largest distance of a run from the design center, extrapolate beyond the experimental region."
+    }
+  ],
+  "name": "Fatigue_canonicalAnalysis_ridgeAnalysis",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "format": "sf:4;dp:3",
+        "name": "radius",
+        "title": "Radius",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "coded1",
+        "overTitle": "Coded units",
+        "title": "x1",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "coded2",
+        "overTitle": "Coded units",
+        "title": "x2",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "coded3",
+        "overTitle": "Coded units",
+        "title": "x3",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "uncoded1",
+        "overTitle": "Uncoded units",
+        "title": "x1",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "uncoded2",
+        "overTitle": "Uncoded units",
+        "title": "x2",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "uncoded3",
+        "overTitle": "Uncoded units",
+        "title": "x3",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "fit",
+        "title": "Predicted response",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "se",
+        "title": "Standard error",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Ridge Analysis"
+}

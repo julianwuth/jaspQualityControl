@@ -136,6 +136,194 @@ test_that("A contour plot with only one variable selected shows an empty plot wi
   expect_identical(plots[[1]][["status"]], "complete")
 })
 
+#### Contour plot slice: held values, design points and stationary point ####
+boxBehnken <- data.frame(x1 = c(-1, 1, -1, 1, -1, 1, -1, 1, 0, 0, 0, 0, 0),
+                         x2 = c(-1, -1, 1, 1, 0, 0, 0, 0, -1, 1, -1, 1, 0),
+                         x3 = c(0, 0, 0, 0, -1, -1, 1, 1, -1, -1, 1, 1, 0),
+                         y  = c(72, 78, 69, 85, 65, 81, 62, 88, 70, 76, 74, 79, 75))
+
+sliceOptions <- function(variables = c("x1", "x2"), response = "y", factors = c("x1", "x2", "x3")) {
+  options <- doeOptions("responseSurface", response = response, continuous = factors)
+  options$rsmPredefinedModel                 <- TRUE
+  options$rsmPredefinedTerms                 <- "fullQuadratic"
+  options$contourSurfacePlot                 <- TRUE
+  options$contourSurfacePlotType             <- "contourPlot"
+  options$contourSurfacePlotVariables        <- variables
+  options$contourSurfacePlotShowDesignPoints <- TRUE
+  options$contourSurfacePlotShowOptimum      <- FALSE
+  options$contourSurfacePlotHoldAt           <- "mean"
+  options$contourSurfacePlotHoldValues       <- lapply(factors, function(factor) list(variable = factor, value = ""))
+  options
+}
+contourOutput <- function(results, dep = "y") results[["results"]][[dep]][["collection"]][[paste0(dep, "_contourSurfacePlot")]][["collection"]]
+contourPlot   <- function(results, pair, dep = "y")
+  plotObject(results, contourOutput(results, dep)[[sprintf("%s_contourSurfacePlot_Contour plot of %s vs %s and %s", dep, dep, pair[1], pair[2])]])
+sliceNote     <- function(results, dep = "y") trimws(gsub("</?p>", "", contourOutput(results, dep)[[paste0(dep, "_contourSurfacePlot_sliceNote")]][["text"]]))
+pointLayers   <- function(plot) Filter(function(layer) inherits(layer[["geom"]], "GeomPoint"), plot[["layers"]])
+pointData     <- function(plot, shape) {
+  layers <- Filter(function(layer) identical(layer[["aes_params"]][["shape"]], shape), pointLayers(plot))
+  if (length(layers) == 0) return(NULL)
+  data <- layers[[1]][["data"]]
+  unname(as.matrix(data[order(data$x, data$y), c("x", "y")]))
+}
+runsAt <- function(data, x, y) {
+  runs <- unique(data.frame(x = data[[x]], y = data[[y]]))
+  unname(as.matrix(runs[order(runs$x, runs$y), ]))
+}
+
+test_that("Contour plots show the design points that lie in the plotted slice", {
+  set.seed(123)
+  results <- doeRun(boxBehnken, sliceOptions(c("x1", "x2", "x3")), view = FALSE)
+  # x3 is held at its mean 0, x2 at 0 and x1 at 0: each plot shows the runs where the third factor is 0
+  for (pair in list(c("x1", "x2"), c("x1", "x3"), c("x2", "x3"))) {
+    held <- setdiff(c("x1", "x2", "x3"), pair)
+    expect_equal(pointData(contourPlot(results, pair), 21), runsAt(boxBehnken[boxBehnken[[held]] == 0, ], pair[1], pair[2]))
+  }
+  expect_identical(sliceNote(results),
+                   paste("Continuous predictors that are not on the axes of a plot are held at their mean: x1 = 0, x2 = 0, x3 = 0.",
+                         "The points are the runs whose held factors are at the held values (within 0.1% of their observed range)."))
+  jaspTools::expect_equal_plots(contourPlot(results, c("x1", "x2")), "contour-plot-design-points-in-slice")
+})
+
+test_that("Contour plots without design points have no point layers", {
+  options <- sliceOptions()
+  options$contourSurfacePlotShowDesignPoints <- FALSE
+  set.seed(123)
+  results <- doeRun(boxBehnken, options, view = FALSE)
+  expect_length(pointLayers(contourPlot(results, c("x1", "x2"))), 0)
+  expect_identical(sliceNote(results), "Continuous predictors that are not on the axes of a plot are held at their mean: x3 = 0.")
+})
+
+test_that("Contour plots held at custom values show that slice and its design points", {
+  options <- sliceOptions()
+  options$contourSurfacePlotHoldAt     <- "custom"
+  options$contourSurfacePlotHoldValues <- list(list(variable = "x1", value = ""), list(variable = "x2", value = ""),
+                                               list(variable = "x3", value = " 1 "))
+  set.seed(123)
+  results  <- doeRun(boxBehnken, options, view = FALSE)
+  plot     <- contourPlot(results, c("x1", "x2"))
+  fit      <- stats::lm(y ~ (x1 + x2 + x3)^2 + I(x1^2) + I(x2^2) + I(x3^2), data = boxBehnken)
+  expected <- stats::predict(fit, newdata = data.frame(x1 = plot$data$x, x2 = plot$data$y, x3 = 1))
+  expect_equal(plot$data$z, unname(expected))
+  expect_equal(pointData(plot, 21), runsAt(boxBehnken[boxBehnken$x3 == 1, ], "x1", "x2"))
+  expect_match(jaspBase::decodeColNames(ggplot2::get_labs(plot)[["x"]]), "Slice at x3 = 1", fixed = TRUE)
+  expect_identical(sliceNote(results),
+                   paste("Continuous factors that are not on the axes of a plot are held at the entered values: x3 = 1.",
+                         "The points are the runs whose held factors are at the held values (within 0.1% of their observed range)."))
+})
+
+test_that("Contour plots say which plots have no run in their slice", {
+  # x1 vs x2 holds x3 at 0.5, where no run lies; the other plots hold a factor at 0, where runs lie
+  options <- sliceOptions(c("x1", "x2", "x3"))
+  options$contourSurfacePlotHoldAt     <- "custom"
+  options$contourSurfacePlotHoldValues <- list(list(variable = "x1", value = "0"), list(variable = "x2", value = "0"),
+                                               list(variable = "x3", value = "0.5"))
+  set.seed(123)
+  results <- doeRun(boxBehnken, options, view = FALSE)
+  expect_null(pointData(contourPlot(results, c("x1", "x2")), 21))
+  expect_equal(pointData(contourPlot(results, c("x1", "x3")), 21), runsAt(boxBehnken[boxBehnken$x2 == 0, ], "x1", "x3"))
+  expect_identical(sliceNote(results),
+                   paste("Continuous factors that are not on the axes of a plot are held at the entered values: x1 = 0, x2 = 0, x3 = 0.5.",
+                         "The points are the runs whose held factors are at the held values (within 0.1% of their observed range).",
+                         "No run lies in the plotted slice of these plots, so they show no points: x1 and x2."))
+})
+
+test_that("Contour plots held outside the range of the runs say that they extrapolate", {
+  options <- sliceOptions()
+  options$contourSurfacePlotHoldAt     <- "custom"
+  options$contourSurfacePlotHoldValues <- list(list(variable = "x1", value = ""), list(variable = "x2", value = ""),
+                                               list(variable = "x3", value = "5"))
+  set.seed(123)
+  results <- doeRun(boxBehnken, options, view = FALSE)
+  expect_null(pointData(contourPlot(results, c("x1", "x2")), 21))
+  expect_identical(sliceNote(results),
+                   paste("Continuous factors that are not on the axes of a plot are held at the entered values: x3 = 5.",
+                         "These held values lie outside the range of the runs, so the plots extrapolate there: x3 = 5.",
+                         "No run lies in the plotted slice, so no points are shown."))
+})
+
+test_that("Contour plots of a two-level design held at the mean show that no run lies in the slice", {
+  cube   <- expand.grid(x1 = c(-1, 1), x2 = c(-1, 1), x3 = c(-1, 1))
+  cube$y <- c(60, 72, 54, 68, 52, 83, 45, 80)
+  options <- sliceOptions()
+  options$rsmPredefinedTerms <- "linearAndInteractions"
+  set.seed(123)
+  results <- doeRun(cube, options, view = FALSE)
+  expect_null(pointData(contourPlot(results, c("x1", "x2")), 21))
+  expect_identical(sliceNote(results),
+                   paste("Continuous predictors that are not on the axes of a plot are held at their mean: x3 = 0.",
+                         "No run lies in the plotted slice, so no points are shown."))
+})
+
+# a surface with its maximum inside the region, with the factors in physical units (coded = (value - center) / half range)
+centredData <- local({
+  set.seed(7)
+  coded <- expand.grid(x1 = -1:1, x2 = -1:1, x3 = -1:1)
+  coded <- rbind(coded, coded[coded$x1 == 0 & coded$x2 == 0 & coded$x3 == 0, ])
+  y     <- with(coded, 80 - 10 * (x1 - 0.2)^2 - 8 * (x2 + 0.3)^2 - 6 * (x3 - 0.4)^2 + 2 * x1 * x2) + stats::rnorm(nrow(coded), sd = 0.5)
+  data.frame(Temp = 150 + 25 * coded$x1, Pressure = 20 + 5 * coded$x2, Speed = 1 + 0.5 * coded$x3, y = y)
+})
+centredFactors <- c("Temp", "Pressure", "Speed")
+
+test_that("Contour plots held at the stationary point show that slice and mark the stationary point", {
+  options <- sliceOptions(c("Temp", "Pressure"), factors = centredFactors)
+  options$contourSurfacePlotHoldAt      <- "optimum"
+  options$contourSurfacePlotShowOptimum <- TRUE
+  set.seed(123)
+  results <- doeRun(centredData, options, view = FALSE)
+  plot    <- contourPlot(results, c("Temp", "Pressure"))
+
+  # stationary point by rsm in coded units, then in physical units
+  coded  <- data.frame(x1 = (centredData$Temp - 150) / 25, x2 = (centredData$Pressure - 20) / 5, x3 = (centredData$Speed - 1) / 0.5,
+                       y = centredData$y)
+  x0     <- rsm::canonical(rsm::rsm(y ~ SO(x1, x2, x3), data = coded), threshold = 0)[["xs"]]
+  x0     <- c(Temp = 150 + 25 * x0[["x1"]], Pressure = 20 + 5 * x0[["x2"]], Speed = 1 + 0.5 * x0[["x3"]])
+  fit    <- stats::lm(y ~ (Temp + Pressure + Speed)^2 + I(Temp^2) + I(Pressure^2) + I(Speed^2), data = centredData)
+  expect_equal(plot$data$z, unname(stats::predict(fit, newdata = data.frame(Temp = plot$data$x, Pressure = plot$data$y, Speed = x0[["Speed"]]))))
+  expect_equal(drop(pointData(plot, 23)), unname(x0[c("Temp", "Pressure")]), tolerance = 1e-8)
+  expect_null(pointData(plot, 21)) # no run has Speed at the stationary point
+  expect_identical(sliceNote(results),
+                   paste0("Continuous factors that are not on the axes of a plot are held at the stationary point of the fitted surface: Speed = ",
+                          .doeFormatOptimizerValue(x0[["Speed"]]), ". ",
+                          "No run lies in the plotted slice, so no points are shown. ",
+                          "The diamond marks the stationary point of the fitted surface where it lies within the plotted range. ",
+                          "It lies on the plotted slice only when the other continuous factors are held at the stationary point."))
+  jaspTools::expect_equal_plots(plot, "contour-plot-held-at-stationary-point")
+})
+
+test_that("Without a stationary point, the contour plot says why it is not marked", {
+  options <- sliceOptions(c("x1", "x2"))
+  options$rsmPredefinedTerms            <- "linearAndInteractions"
+  options$contourSurfacePlotShowOptimum <- TRUE
+  set.seed(123)
+  results <- doeRun(boxBehnken, options, view = FALSE)
+  expect_null(pointData(contourPlot(results, c("x1", "x2")), 23))
+  expect_match(sliceNote(results),
+               "The stationary point is not marked, because canonical analysis is not available: the model has no squared terms of continuous factors, so it does not describe a second-order surface.",
+               fixed = TRUE)
+})
+
+test_that("A surface plot held at custom values passes them to rsm", {
+  held <- list()
+  testthat::local_mocked_bindings(persp.lm = function(x, form, at, ...) {
+    held[[length(held) + 1]] <<- at
+    graphics::plot.new()
+    invisible(NULL)
+  }, .package = "rsm")
+  options <- sliceOptions()
+  options$contourSurfacePlotType       <- "surfacePlot"
+  options$contourSurfacePlotHoldAt     <- "custom"
+  options$contourSurfacePlotHoldValues <- list(list(variable = "x1", value = "abc"), list(variable = "x2", value = ""),
+                                               list(variable = "x3", value = "-0.5"))
+  set.seed(123)
+  results <- doeRun(boxBehnken, options, view = FALSE)
+  plot    <- contourOutput(results)[["y_contourSurfacePlot_Surface plot of y vs x1 and x2"]]
+  expect_identical(plot[["status"]], "complete") # x1 and x2 are on the axes, so their values are not needed
+  expect_gt(length(held), 0)
+  for (at in held)
+    expect_equal(stats::setNames(at, jaspBase::decodeColNames(names(at))), list(x3 = -0.5))
+})
+
 #### Bar chart of effects ####
 # 2^(3-1) design (x3 = x1 * x2), saturated main effects model: coefficients 28.75, 5.25, -2.75 and -1.25, so the
 # effects (2 x coefficient) are 10.5, -5.5 and -2.5.

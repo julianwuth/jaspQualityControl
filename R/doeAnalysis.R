@@ -132,6 +132,7 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
   .doeAnalysisCoefficientsTable(jaspResults, dependent, options, ready, coded)
   .doeAnalysisEquationTable(jaspResults, dependent, options, ready, coded)
   .doeAnalysisStepwiseTable(jaspResults, dependent, options, ready, coded, stepwiseMethod)
+  .doeAnalysisCanonicalTables(jaspResults, dependent, options, ready)
   .doeAnalysisPlotPareto(jaspResults, dependent, options, blocks, covariates, ready)
   .doeAnalysisPlotEffectNormalDistribution(jaspResults, dependent, options, blocks, covariates, ready)
   .doeAnalysisPlotEffectsBar(jaspResults, dependent, options, blocks, covariates, ready)
@@ -3250,7 +3251,8 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     container$dependOn(options = c("contourSurfacePlot", "contourSurfacePlotType",
                                    "contourSurfacePlotVariables",
                                    "contourSurfacePlotResponseDivision", "surfacePlotVerticalRotation",
-                                   "surfacePlotHorizontalRotation", .doeAnalysisBaseDependencies()))
+                                   "surfacePlotHorizontalRotation", .doeAnalysisBaseDependencies(),
+                                   .doeContourSliceDependencies()))
     container$position <- 12
     jaspResults[[dep]][["contourSurfacePlot"]] <- container
 
@@ -3265,9 +3267,10 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     variablePairs <- t(utils::combn(variables, 2))
     nPlots <- nrow(variablePairs)
 
-    sliceNote <- .doeContourSliceNote(jaspResults[[dep]][["doeResult"]]$object[["regression"]][["object"]], variables)
-    if (sliceNote != "")
-      jaspResults[[dep]][["contourSurfacePlot"]][["sliceNote"]] <- createJaspHtml(text = sliceNote, elementType = "p")
+    slice      <- .doeContourSlice(jaspResults, dep, options, variables)
+    sliceNote  <- createJaspHtml(text = "", elementType = "p") # filled in below, from the plots that are drawn
+    jaspResults[[dep]][["contourSurfacePlot"]][["sliceNote"]] <- sliceNote
+    plotSlices <- list()
 
     for (i in seq_len(nPlots)) {
       variablePair <- variablePairs[i, ]
@@ -3291,44 +3294,195 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
         jaspResults[[dep]][["contourSurfacePlot"]][[plotTitle]] <- plot
         next
       }
+      plotSlice <- .doePlotSlice(result[["object"]], slice, variablePair, options)
+      if (!is.null(plotSlice[["error"]])) {
+        plot$setError(plotSlice[["error"]])
+        jaspResults[[dep]][["contourSurfacePlot"]][[plotTitle]] <- plot
+        next
+      }
+      plotSlices[[length(plotSlices) + 1]] <- plotSlice
       if (plotType == "contourPlot") {
-        plot$plotObject <- .doeContourPlotObject(result, options, dep, variablePair)
+        plot$plotObject <- .doeContourPlotObject(result, options, dep, variablePair, slice, plotSlice)
       } else if (plotType == "surfacePlot") {
-        plot$plotObject <- function(){.doeContourSurfacePlotObject(result, options, dep, variablePair)}
+        plot$plotObject <- function(){.doeContourSurfacePlotObject(result, options, dep, variablePair, slice, plotSlice)}
       }
       jaspResults[[dep]][["contourSurfacePlot"]][[plotTitle]] <- plot
     }
+    noteText <- .doeContourSliceNote(jaspResults[[dep]][["doeResult"]]$object[["regression"]][["object"]], slice, plotSlices, options)
+    if (noteText == "")
+      jaspResults[[dep]][["contourSurfacePlot"]][["sliceNote"]] <- NULL
+    else
+      sliceNote$text <- noteText
   }
 }
 
-# States which slice of the model the plots show. rsm::contour.lm and persp.lm hold the continuous predictors that are not on the
-# axes at their mean (the plots label the values, "Slice at ...") and average the prediction over the levels of the discrete
-# factors (and blocks). A selected variable is also off the axes in the plots of the other pairs.
-.doeContourSliceNote <- function(fit, plotVariables) {
-  data          <- fit[["data"]]
-  predictors    <- all.vars(stats::delete.response(stats::terms(fit)))
-  plotVariables <- intersect(plotVariables, predictors) # variables left out of the model have no plot
-  if (length(plotVariables) < 2)
+# States which slice of the model the drawn plots show. rsm::contour.lm and persp.lm hold the continuous predictors that are not
+# on the axes at the values of .doeContourSlice (the plots label them, "Slice at ...") and average the prediction over the
+# levels of the discrete factors (and blocks). A selected variable is also off the axes in the plots of the other pairs.
+# plotSlices: .doePlotSlice of each drawn plot.
+.doeContourSliceNote <- function(fit, slice, plotSlices, options) {
+  if (length(plotSlices) == 0)
     return("")
-  isNumeric  <- vapply(predictors, function(variable) is.numeric(data[[variable]]), logical(1))
-  continuous <- predictors[isNumeric]
-  held       <- if (length(plotVariables) > 2) continuous else setdiff(continuous, plotVariables)
-  discrete   <- predictors[!isNumeric]
+  data       <- fit[["data"]]
+  predictors <- all.vars(stats::delete.response(stats::terms(fit)))
+  discrete   <- predictors[!vapply(predictors, function(variable) is.numeric(data[[variable]]), logical(1))]
+  held       <- intersect(names(slice[["holdValues"]]), unique(unlist(lapply(plotSlices, function(plotSlice) names(plotSlice[["held"]])))))
+  covariates <- intersect(slice[["covariates"]], held)
+  factors    <- setdiff(held, covariates)
+  values     <- function(vars) { # a mean that is zero up to rounding error is shown as 0
+    x <- slice[["holdValues"]][vars]
+    x[abs(x) < 1e-10 * vapply(vars, function(variable) diff(range(data[[variable]])), numeric(1))] <- 0
+    paste0(vars, " = ", .doeFormatOptimizerValue(x), collapse = ", ")
+  }
+  heldNote <- if (length(held) == 0) {
+    NULL
+  } else if (slice[["holdAt"]] == "mean") {
+    gettextf("Continuous predictors that are not on the axes of a plot are held at their mean: %s.", values(held))
+  } else {
+    c(if (length(factors) > 0 && slice[["holdAt"]] == "optimum")
+        gettextf("Continuous factors that are not on the axes of a plot are held at the stationary point of the fitted surface: %s.", values(factors)),
+      if (length(factors) > 0 && slice[["holdAt"]] == "custom")
+        gettextf("Continuous factors that are not on the axes of a plot are held at the entered values: %s.", values(factors)),
+      if (length(covariates) > 0)
+        gettextf("Covariates are held at their mean: %s.", values(covariates)))
+  }
+  outside <- intersect(factors, unique(unlist(lapply(plotSlices, `[[`, "outside"))))
+
+  # design points: only in contour plots that hold factors (otherwise all runs are in the slice)
+  pairLabel   <- function(plotSlice) gettextf("%1$s and %2$s", plotSlice[["pair"]][1], plotSlice[["pair"]][2])
+  holding     <- Filter(function(plotSlice) !is.null(plotSlice[["points"]]) && length(plotSlice[["factorsHeld"]]) > 0, plotSlices)
+  withPoints  <- Filter(function(plotSlice) nrow(plotSlice[["points"]]) > 0, holding)
+  noPoints    <- Filter(function(plotSlice) nrow(plotSlice[["points"]]) == 0, holding)
+
   notes <- c(
-    if (length(held) > 0)
-      gettext("Continuous predictors that are not on the axes of a plot are held at their mean (see \"Slice at\" in the plot)."),
+    heldNote,
+    if (length(outside) > 0)
+      gettextf("These held values lie outside the range of the runs, so the plots extrapolate there: %s.", values(outside)),
     if (length(discrete) > 0)
-      gettextf("The prediction is averaged over the levels of the discrete factors and blocks (%s).", paste(discrete, collapse = ", "))
+      gettextf("The prediction is averaged over the levels of the discrete factors and blocks (%s).", paste(discrete, collapse = ", ")),
+    if (length(withPoints) > 0 && length(discrete) == 0)
+      gettext("The points are the runs whose held factors are at the held values (within 0.1% of their observed range)."),
+    if (length(withPoints) > 0 && length(discrete) > 0)
+      gettext("The points are the runs whose held factors are at the held values (within 0.1% of their observed range), at all levels of the discrete factors and blocks."),
+    if (length(noPoints) > 0 && length(noPoints) == length(holding))
+      gettext("No run lies in the plotted slice, so no points are shown."),
+    if (length(noPoints) > 0 && length(noPoints) < length(holding))
+      gettextf("No run lies in the plotted slice of these plots, so they show no points: %s.",
+               paste(vapply(noPoints, pairLabel, character(1)), collapse = "; ")),
+    if (slice[["showOptimum"]] && !is.null(slice[["optimumError"]]))
+      gettextf("The stationary point is not marked, because canonical analysis is not available: %s", slice[["optimumError"]]),
+    if (slice[["showOptimum"]] && is.null(slice[["optimumError"]]) && is.null(slice[["optimum"]]))
+      gettext("The stationary point is not marked, because the fitted surface has no stationary point (rising or falling ridge)."),
+    if (slice[["showOptimum"]] && !is.null(slice[["optimum"]]))
+      gettext("The diamond marks the stationary point of the fitted surface where it lies within the plotted range. It lies on the plotted slice only when the other continuous factors are held at the stationary point.")
   )
   return(paste(notes, collapse = " "))
 }
 
-.doeContourPlotObject <- function(result, options, dependent, variablePair) {
+.doeContourSliceDependencies <- function() {
+  c("contourSurfacePlotShowDesignPoints", "contourSurfacePlotShowOptimum", "contourSurfacePlotHoldAt", "contourSurfacePlotHoldValues")
+}
+
+# The values at which the continuous predictors of the model are held in the contour and surface plots when they are not on
+# the axes (holdValues: mean, stationary point or entered values; covariates always at their mean), and the stationary point to
+# mark (uncoded units). invalid: factors without a valid entered value. error: why factors cannot be held at the stationary point.
+.doeContourSlice <- function(jaspResults, dep, options, plotVariables) {
+  fit           <- jaspResults[[dep]][["doeResult"]]$object[["regression"]][["object"]]
+  data          <- fit[["data"]]
+  predictors    <- all.vars(stats::delete.response(stats::terms(fit)))
+  continuous    <- predictors[vapply(predictors, function(variable) is.numeric(data[[variable]]), logical(1))]
+  factors       <- intersect(continuous, .doeCanonicalPredictors(options)[["continuous"]]) # the others are covariates
+  # the stationary point options are disabled for other than response surface designs, where they keep their last value
+  surfaceDesign <- options[["designType"]] == "responseSurfaceDesign"
+  holdAt        <- if (!surfaceDesign && options[["contourSurfacePlotHoldAt"]] == "optimum") "mean" else options[["contourSurfacePlotHoldAt"]]
+  showOptimum   <- surfaceDesign && options[["contourSurfacePlotShowOptimum"]] && options[["contourSurfacePlotType"]] == "contourPlot"
+  slice <- list(holdAt = holdAt, covariates = setdiff(continuous, factors), showOptimum = showOptimum, invalid = character(0),
+                holdValues = vapply(stats::setNames(continuous, continuous), function(variable) mean(data[[variable]]), numeric(1)))
+
+  if (holdAt == "optimum" || showOptimum) {
+    analysis <- .doeCanonicalForResponse(jaspResults, dep, options)
+    if (!is.null(analysis[["error"]]))
+      slice[["optimumError"]] <- analysis[["error"]]
+    else if (!anyNA(analysis[["stationary"]][["x0"]]))
+      slice[["optimum"]] <- analysis[["stationary"]][["x0Uncoded"]]
+  }
+
+  if (holdAt == "optimum") {
+    if (!is.null(slice[["optimumError"]]))
+      slice[["error"]] <- gettextf("The factors cannot be held at the stationary point, because canonical analysis is not available: %s", slice[["optimumError"]])
+    else if (is.null(slice[["optimum"]]))
+      slice[["error"]] <- gettext("The factors cannot be held at the stationary point, because the fitted surface has no stationary point (rising or falling ridge).")
+    else
+      slice[["holdValues"]][names(slice[["optimum"]])] <- slice[["optimum"]]
+  } else if (holdAt == "custom") {
+    entered <- options[["contourSurfacePlotHoldValues"]]
+    values  <- vapply(entered, function(row) suppressWarnings(as.numeric(trimws(as.character(row[["value"]]))))[1], numeric(1))
+    names(values) <- vapply(entered, function(row) as.character(row[["variable"]]), character(1))
+    valid   <- factors[factors %in% names(values[is.finite(values)])]
+    slice[["invalid"]] <- setdiff(factors, valid)
+    slice[["holdValues"]][valid] <- values[valid]
+  }
+  return(slice)
+}
+
+# The slice of one plot: held values of the continuous predictors that are not on its axes, the factors among them whose values
+# lie outside the range of the runs, the runs in the slice (contour plots with design points), or error: why it cannot be drawn.
+.doePlotSlice <- function(fit, slice, variablePair, options) {
+  heldVars    <- setdiff(names(slice[["holdValues"]]), variablePair)
+  factorsHeld <- setdiff(heldVars, slice[["covariates"]])
+  invalid     <- intersect(factorsHeld, slice[["invalid"]])
+  if (length(invalid) > 0)
+    return(list(error = gettextf("Enter a number as the value at which to hold %s (Hold other continuous factors at: Custom values).",
+                                 paste(invalid, collapse = ", "))))
+  if (!is.null(slice[["error"]]) && length(factorsHeld) > 0)
+    return(list(error = slice[["error"]]))
+
+  data    <- fit[["data"]][row.names(fit[["data"]]) %in% row.names(fit[["model"]]), , drop = FALSE] # the runs used in the fit
+  held    <- slice[["holdValues"]][heldVars]
+  outside <- factorsHeld[vapply(factorsHeld, function(variable) {
+    tolerance <- 1e-3 * diff(range(data[[variable]]))
+    held[[variable]] < min(data[[variable]]) - tolerance || held[[variable]] > max(data[[variable]]) + tolerance
+  }, logical(1))]
+  points <- NULL
+  if (options[["contourSurfacePlotType"]] == "contourPlot" && options[["contourSurfacePlotShowDesignPoints"]]) {
+    inSlice <- rep(TRUE, nrow(data))
+    for (variable in factorsHeld) # covariates are not set by the design, so runs at any covariate value are shown
+      inSlice <- inSlice & abs(data[[variable]] - held[[variable]]) <= 1e-3 * diff(range(data[[variable]]))
+    points <- unique(data.frame(x = data[[variablePair[1]]][inSlice], y = data[[variablePair[2]]][inSlice]))
+  }
+  list(pair = variablePair, held = held, factorsHeld = factorsHeld, outside = outside, points = points)
+}
+
+# Design points in the plotted slice and the stationary point, as layers on a contour plot
+.doeContourPointLayers <- function(plotData, slice, plotSlice) {
+  xVar   <- plotData[["labs"]][["x"]]
+  yVar   <- plotData[["labs"]][["y"]]
+  layers <- list()
+  runs   <- plotSlice[["points"]]
+  if (!is.null(runs) && nrow(runs) > 0) {
+    if (!identical(c(xVar, yVar), plotSlice[["pair"]])) # rsm puts the variables on the axes in this order
+      runs <- data.frame(x = runs[["y"]], y = runs[["x"]])
+    layers <- c(layers, list(ggplot2::geom_point(data = runs, mapping = ggplot2::aes(x = x, y = y), inherit.aes = FALSE,
+                                                 shape = 21, size = 3, fill = "white", colour = "black")))
+  }
+  optimum <- slice[["optimum"]]
+  if (slice[["showOptimum"]] && !is.null(optimum) && all(c(xVar, yVar) %in% names(optimum))) {
+    point <- data.frame(x = optimum[[xVar]], y = optimum[[yVar]])
+    if (point$x >= min(plotData$x) && point$x <= max(plotData$x) && point$y >= min(plotData$y) && point$y <= max(plotData$y))
+      layers <- c(layers, list(ggplot2::geom_point(data = point, mapping = ggplot2::aes(x = x, y = y), inherit.aes = FALSE,
+                                                   shape = 23, size = 4, fill = "red", colour = "black")))
+  }
+  return(layers)
+}
+
+.doeContourPlotObject <- function(result, options, dependent, variablePair, slice, plotSlice) {
   regressionFit       <- result[["object"]]
   formula             <- as.formula(paste0("~", paste0(variablePair, collapse = " + ")))
   nResponsePartitions <- options[["contourSurfacePlotResponseDivision"]]
+  at                  <- .doeContourAt(slice, plotSlice)
 
-  plotData <- rsm::contour.lm(regressionFit, formula, plot.it = FALSE)[[1]]
+  plotData <- if (is.null(at)) rsm::contour.lm(regressionFit, formula, plot.it = FALSE)[[1]] else
+    rsm::contour.lm(regressionFit, formula, at = at, plot.it = FALSE)[[1]]
 
   df      <- expand.grid(x = plotData$x, y = plotData$y)
   df$z    <- as.vector(plotData$z)
@@ -3343,10 +3497,19 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
     ggplot2::scale_x_continuous(name = plotData$labs[1]) +
     ggplot2::scale_y_continuous(name = plotData$labs[2]) +
     jaspGraphs::geom_rangeframe() +
-    jaspGraphs::themeJaspRaw(legend.position = "right")
+    jaspGraphs::themeJaspRaw(legend.position = "right") +
+    .doeContourPointLayers(plotData, slice, plotSlice)
 }
 
-.doeContourSurfacePlotObject <- function(result, options, dependent, variablePair) {
+# The at argument of rsm::contour.lm and persp.lm: NULL holds the predictors that are not on the axes at their mean (rsm's default)
+.doeContourAt <- function(slice, plotSlice) {
+  held <- plotSlice[["held"]]
+  if (slice[["holdAt"]] == "mean" || length(held) == 0)
+    return(NULL)
+  as.list(held)
+}
+
+.doeContourSurfacePlotObject <- function(result, options, dependent, variablePair, slice, plotSlice) {
   regressionFit       <- result[["object"]]
   formula             <- as.formula(paste0("~", paste0(variablePair, collapse = " + ")))
   nResponsePartitions <- options[["contourSurfacePlotResponseDivision"]]
@@ -3354,7 +3517,387 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
   theta               <- options[["surfacePlotHorizontalRotation"]]
   phi                 <- options[["surfacePlotVerticalRotation"]]
 
-  rsm::persp.lm(regressionFit, formula, theta = theta, phi = phi, zlab = dependent, col = colorSet)
+  at                  <- .doeContourAt(slice, plotSlice)
+
+  if (is.null(at))
+    rsm::persp.lm(regressionFit, formula, theta = theta, phi = phi, zlab = dependent, col = colorSet)
+  else
+    rsm::persp.lm(regressionFit, formula, at = at, theta = theta, phi = phi, zlab = dependent, col = colorSet)
+}
+
+#### Canonical and ridge analysis of a second-order response surface ####
+# The analysis uses the fit in coded units, yhat(x) = b0 + x'b + x'Bx in the coded continuous factors x (Myers, Montgomery &
+# Anderson-Cook, 2016, ch. 6). Discrete factors and blocks are averaged over their levels with equal weights (as in the
+# contour plots) and covariates are held at their mean, so the analysis is over the continuous factors only.
+
+.doeCanonicalEigenvalueZero  <- 1e-8 # |eigenvalue| below this fraction of the largest |eigenvalue|: B is singular
+.doeCanonicalEigenvalueSmall <- 0.05 # |eigenvalue| below this fraction of the largest |eigenvalue|: nearly a ridge
+
+# Continuous and discrete predictors of the design type
+.doeCanonicalPredictors <- function(options) {
+  factorial  <- options[["designType"]] == "factorialDesign"
+  continuous <- unlist(if (factorial) options[["continuousFactorsFactorial"]] else options[["continuousFactorsResponseSurface"]])
+  discrete   <- unlist(if (factorial) options[["fixedFactorsFactorial"]] else options[["fixedFactorsResponseSurface"]])
+  list(continuous = continuous[continuous != ""], discrete = discrete[discrete != ""])
+}
+
+# The quadratic surface of a coded fit in its continuous factors, or list(error = reason) when there is none
+.doeCanonicalSurface <- function(fit, continuousPredictors, discretePredictors, coefficientsUnique) {
+  modelTerms <- stats::delete.response(stats::terms(fit))
+  termLabels <- attr(modelTerms, "term.labels")
+  modelVars  <- all.vars(modelTerms)
+  factors    <- intersect(continuousPredictors, modelVars)
+  isSquare   <- function(x) grepl("^I\\(.+\\^2\\)$", x)
+  squareOf   <- function(x) sub("^I\\((.+)\\^2\\)$", "\\1", x)
+  components <- strsplit(termLabels, ":", fixed = TRUE)
+  degree     <- vapply(components, function(x) sum(ifelse(isSquare(x), 2 * (squareOf(x) %in% factors), x %in% factors)), numeric(1))
+
+  if (!any(isSquare(termLabels) & squareOf(termLabels) %in% factors))
+    return(list(error = gettext("the model has no squared terms of continuous factors, so it does not describe a second-order surface.")))
+  if (any(degree > 2))
+    return(list(error = gettextf("the model has terms of higher than second order in the continuous factors (%s).",
+                                 paste(.doeFormatTermLabels(termLabels[degree > 2]), collapse = ", "))))
+  if (anyNA(stats::coef(fit)) || !all(coefficientsUnique))
+    return(list(error = gettext("some contrasts of the model are aliased, so the fitted surface is not unique.")))
+
+  # second-order terms of the factors that the model leaves out (their coefficients are zero in the analysis)
+  sortedLabel <- function(x) paste(sort(x), collapse = ":")
+  present     <- vapply(components, sortedLabel, character(1))
+  pairs       <- if (length(factors) > 1) utils::combn(factors, 2, simplify = FALSE) else list()
+  missingTerms <- c(sprintf("I(%s^2)", factors)[!sprintf("I(%s^2)", factors) %in% termLabels],
+                    vapply(Filter(function(x) !sortedLabel(x) %in% present, pairs), paste, character(1), collapse = ":"))
+
+  # equal-weight average over the levels of factors and blocks (2-level discrete factors are coded -1/1), mean of covariates
+  data      <- fit[["model"]]
+  others    <- setdiff(modelVars, factors)
+  otherGrid <- if (length(others) == 0) data.frame(row.names = 1L) else
+    expand.grid(stats::setNames(lapply(others, function(var) {
+      if (is.factor(data[[var]])) factor(levels(data[[var]]), levels = levels(data[[var]]))
+      else if (var %in% discretePredictors) sort(unique(data[[var]]))
+      else mean(data[[var]])
+    }), others), KEEP.OUT.ATTRS = FALSE)
+  modelRows <- function(x) {
+    x <- matrix(x, ncol = length(factors))
+    t(apply(x, 1, function(point) {
+      newData <- otherGrid
+      for (i in seq_along(factors))
+        newData[[factors[i]]] <- point[i]
+      colMeans(stats::model.matrix(modelTerms, newData, contrasts.arg = fit[["contrasts"]], xlev = fit[["xlevels"]]))
+    }))
+  }
+  beta       <- unname(stats::coef(fit))
+  covariance <- if (fit[["df.residual"]] > 0) unname(stats::vcov(fit)) else NULL
+  predict    <- function(x) {
+    rows <- modelRows(x)
+    list(fit = drop(rows %*% beta),
+         se  = if (is.null(covariance)) rep(NA_real_, nrow(rows)) else sqrt(pmax(0, rowSums((rows %*% covariance) * rows))))
+  }
+
+  # the surface is quadratic in the factors, so its coefficients follow exactly from its values at a few points
+  k     <- length(factors)
+  unit  <- diag(k)
+  b0    <- predict(rep(0, k))[["fit"]]
+  plus  <- predict(unit)[["fit"]]
+  minus <- predict(-unit)[["fit"]]
+  b     <- (plus - minus) / 2
+  B     <- diag((plus + minus) / 2 - b0, nrow = k)
+  for (i in seq_len(k - 1)) {
+    for (j in seq.int(i + 1, length.out = k - i)) {
+      both    <- predict(unit[i, ] + unit[j, ])[["fit"]]
+      B[i, j] <- B[j, i] <- (both - plus[i] - plus[j] + b0) / 2
+    }
+  }
+  dimnames(B) <- list(factors, factors)
+  names(b)    <- factors
+
+  isDiscrete <- vapply(others, function(var) is.factor(data[[var]]) || var %in% discretePredictors, logical(1))
+  list(factors = factors, b0 = b0, b = b, B = B, predict = predict, missingTerms = missingTerms,
+       discrete = others[isDiscrete], covariates = others[!isDiscrete],
+       codedRange = vapply(factors, function(var) range(data[[var]]), numeric(2)),
+       runRadius  = max(sqrt(rowSums(as.matrix(data[factors])^2))))
+}
+
+# Stationary point, eigenanalysis and type of the surface
+.doeCanonicalStationaryPoint <- function(surface) {
+  b       <- surface[["b"]]
+  eigenB  <- eigen(surface[["B"]], symmetric = TRUE) # eigenvalues in decreasing order
+  lambda  <- eigenB[["values"]]
+  vectors <- eigenB[["vectors"]]
+  scale   <- max(abs(lambda))
+  zero    <- abs(lambda) <= .doeCanonicalEigenvalueZero * scale
+  a       <- drop(crossprod(vectors, b)) # linear coefficients along the eigenvectors
+
+  if (!any(zero)) {
+    x0   <- drop(vectors %*% (-a / (2 * lambda)))
+    type <- if (all(lambda < 0)) "maximum" else if (all(lambda > 0)) "minimum" else "saddle"
+  } else if (all(abs(a[zero]) <= .doeCanonicalEigenvalueZero * max(sqrt(sum(b^2)), scale, .Machine$double.xmin))) {
+    # a line or plane of stationary points: the one closest to the design center
+    x0   <- drop(vectors %*% ifelse(zero, 0, -a / (2 * lambda)))
+    type <- "stationaryRidge"
+  } else {
+    x0   <- rep(NA_real_, length(b))
+    type <- "risingRidge"
+  }
+  names(x0) <- surface[["factors"]]
+
+  prediction <- if (anyNA(x0)) list(fit = NA_real_, se = NA_real_) else surface[["predict"]](x0)
+  range      <- surface[["codedRange"]]
+  tolerance  <- 1e-8 * (range[2, ] - range[1, ])
+  list(x0 = x0, type = type, eigenvalues = lambda, eigenvectors = vectors, zero = zero,
+       small = !zero & abs(lambda) < .doeCanonicalEigenvalueSmall * scale,
+       fit = prediction[["fit"]], se = prediction[["se"]],
+       outside = !anyNA(x0) && any(x0 < range[1, ] - tolerance | x0 > range[2, ] + tolerance))
+}
+
+# Ridge analysis: for each radius R, the point x with x'x = R^2 where the surface is highest (maximize) or lowest
+# (minimize). It solves (B - mu I) x = -b / 2 with mu above the largest eigenvalue of B (maximize) or below the smallest
+# (minimize, which is maximizing -yhat). nonUnique marks radii where the optimum is one of several equally good points.
+.doeRidgePath <- function(surface, radii, goal) {
+  sign    <- if (goal == "maximize") 1 else -1
+  eigenB  <- eigen(sign * surface[["B"]], symmetric = TRUE)
+  lambda  <- eigenB[["values"]]
+  vectors <- eigenB[["vectors"]]
+  a       <- drop(crossprod(vectors, sign * surface[["b"]]))
+  k       <- length(a)
+  top     <- lambda >= lambda[1] - .doeCanonicalEigenvalueZero * max(abs(lambda), .Machine$double.xmin)
+  aNorm   <- sqrt(sum(a^2))
+  aTop    <- sqrt(sum(a[top]^2))
+  hasTop  <- aTop > .doeCanonicalEigenvalueZero * max(aNorm, abs(lambda)) # otherwise the optimum can lie on the top eigenvector
+  if (!hasTop)
+    a[top] <- 0
+  zFor <- function(mu) ifelse(a == 0, 0, a / (2 * (mu - lambda)))
+
+  nonUnique <- logical(length(radii))
+  points    <- matrix(0, nrow = length(radii), ncol = k, dimnames = list(NULL, surface[["factors"]]))
+  for (i in seq_along(radii)) {
+    r <- radii[i]
+    if (r <= 0)
+      next
+    upper <- lambda[1] + aNorm / (2 * r)
+    if (hasTop) {
+      lower <- lambda[1] + aTop / (2 * r)
+    } else {
+      zRest <- zFor(lambda[1])
+      if (sum(zRest^2) < r^2) {
+        z <- zRest
+        z[which(top)[1]] <- sqrt(r^2 - sum(zRest^2))
+        points[i, ]  <- drop(vectors %*% z)
+        nonUnique[i] <- TRUE
+        next
+      }
+      lower <- lambda[1]
+    }
+    distance <- function(mu) sqrt(sum(zFor(mu)^2)) - r
+    mu <- if (distance(lower) <= 0) {
+      lower
+    } else if (distance(upper) >= 0) {
+      upper
+    } else {
+      stats::uniroot(distance, c(lower, upper), tol = 1e-12 * max(1, abs(lower), abs(upper)), maxiter = 1000)[["root"]]
+    }
+    points[i, ] <- drop(vectors %*% zFor(mu))
+  }
+  prediction <- surface[["predict"]](points)
+  list(radius = radii, x = points, fit = prediction[["fit"]], se = prediction[["se"]], nonUnique = nonUnique)
+}
+
+# Coded to uncoded units of the continuous factors, from the low (-1) and high (+1) levels of the factor coding
+.doeCanonicalUncode <- function(x, coding, factors) {
+  rows <- match(factors, coding[["factor"]])
+  low  <- as.numeric(coding[["low"]][rows])
+  high <- as.numeric(coding[["high"]][rows])
+  x    <- matrix(x, ncol = length(factors))
+  sweep(sweep(x, 2, (high - low) / 2, `*`), 2, (high + low) / 2, `+`)
+}
+
+# Canonical analysis of a response: the surface, its stationary point in coded and uncoded units, or list(error = reason)
+.doeCanonicalForResponse <- function(jaspResults, dep, options) {
+  resultCoded <- jaspResults[[dep]][["doeResultCoded"]]$object[["regression"]]
+  coding      <- jaspResults[[dep]][["doeResult"]]$object[["regression"]][["coding"]]
+  predictors  <- .doeCanonicalPredictors(options)
+  surface     <- .doeCanonicalSurface(resultCoded[["object"]], predictors[["continuous"]], predictors[["discrete"]],
+                                      resultCoded[["coefficients"]][["unique"]])
+  if (!is.null(surface[["error"]]))
+    return(surface)
+  stationary <- .doeCanonicalStationaryPoint(surface)
+  stationary[["x0Uncoded"]] <- stats::setNames(drop(.doeCanonicalUncode(stationary[["x0"]], coding, surface[["factors"]])),
+                                               surface[["factors"]])
+  list(surface = surface, stationary = stationary, coding = coding,
+       notInModel = setdiff(predictors[["continuous"]], surface[["factors"]]))
+}
+
+.doeCanonicalTypeLabel <- function(type) {
+  switch(type,
+         "maximum"         = gettext("Maximum"),
+         "minimum"         = gettext("Minimum"),
+         "saddle"          = gettext("Saddle point"),
+         "stationaryRidge" = gettext("Stationary ridge"),
+         "risingRidge"     = gettext("Rising or falling ridge"))
+}
+
+.doeCanonicalCitation <- function() {
+  "Myers, R. H., Montgomery, D. C., & Anderson-Cook, C. M. (2016). Response surface methodology: Process and product optimization using designed experiments (4th ed.). Wiley."
+}
+
+# Adds one column per factor, in coded and in uncoded units
+.doeCanonicalFactorColumns <- function(table, factors, prefixes = c("coded", "uncoded")) {
+  overtitles <- c(coded = gettext("Coded units"), uncoded = gettext("Uncoded units"))
+  for (prefix in prefixes)
+    for (i in seq_along(factors))
+      table$addColumnInfo(name = paste0(prefix, i), title = factors[i], type = "number", overtitle = overtitles[[prefix]])
+}
+
+# Factor columns of .doeCanonicalFactorColumns from a vector (one row) or a matrix with one column per factor
+.doeCanonicalFactorValues <- function(x, prefix) {
+  if (!is.matrix(x))
+    x <- matrix(x, nrow = 1)
+  stats::setNames(as.data.frame(unname(x)), paste0(prefix, seq_len(ncol(x))))
+}
+
+.doeAnalysisCanonicalTables <- function(jaspResults, dependent, options, ready) {
+  if (options[["designType"]] != "responseSurfaceDesign" || !options[["canonicalAnalysis"]])
+    return()
+  for (dep in dependent) {
+    if (!is.null(jaspResults[[dep]][["canonicalAnalysis"]]))
+      next
+    container <- createJaspContainer(title = gettext("Canonical Analysis"))
+    container$dependOn(options = c("canonicalAnalysis", "ridgeAnalysis", "ridgeAnalysisMaxRadius", "ridgeAnalysisStep", "ridgeAnalysisGoal",
+                                   .doeAnalysisBaseDependencies()))
+    container$position <- 5
+    jaspResults[[dep]][["canonicalAnalysis"]] <- container
+
+    stationaryTable <- createJaspTable(gettext("Stationary Point"))
+    stationaryTable$position <- 1
+    stationaryTable$addCitation(.doeCanonicalCitation())
+    container[["stationaryPoint"]] <- stationaryTable
+    if (!ready || is.null(jaspResults[[dep]][["doeResultCoded"]]) || jaspResults[[dep]]$getError())
+      next
+
+    analysis <- .doeCanonicalForResponse(jaspResults, dep, options)
+    if (!is.null(analysis[["error"]])) {
+      stationaryTable$setError(gettextf("Canonical analysis is not available: %s", analysis[["error"]]))
+      next
+    }
+    .doeCanonicalStationaryTable(stationaryTable, analysis)
+    .doeCanonicalEigenTable(container, analysis)
+    if (options[["ridgeAnalysis"]])
+      .doeRidgeAnalysisTable(container, analysis, options)
+  }
+}
+
+.doeCanonicalStationaryTable <- function(table, analysis) {
+  surface    <- analysis[["surface"]]
+  stationary <- analysis[["stationary"]]
+  factors    <- surface[["factors"]]
+
+  table$addColumnInfo(name = "type", title = gettext("Type"), type = "string")
+  .doeCanonicalFactorColumns(table, factors)
+  table$addColumnInfo(name = "fit", title = gettext("Predicted response"), type = "number")
+  table$addColumnInfo(name = "se",  title = gettext("Standard error"), type = "number")
+
+  row <- cbind(data.frame(type = .doeCanonicalTypeLabel(stationary[["type"]])),
+               .doeCanonicalFactorValues(stationary[["x0"]], "coded"),
+               .doeCanonicalFactorValues(stationary[["x0Uncoded"]], "uncoded"),
+               data.frame(fit = stationary[["fit"]], se = stationary[["se"]]))
+  table$setData(row)
+
+  table$addFootnote(gettext("The stationary point is where all first derivatives of the fitted second-order surface are zero. All eigenvalues negative: maximum; all positive: minimum; mixed signs: saddle point (see the eigenanalysis)."))
+  if (stationary[["type"]] == "stationaryRidge")
+    table$addFootnote(gettext("An eigenvalue is zero: the stationary points form a line or plane (stationary ridge). The one closest to the design center is shown."))
+  if (stationary[["type"]] == "risingRidge")
+    table$addFootnote(gettext("An eigenvalue is zero and the surface has no stationary point: the response keeps rising or falling along the corresponding eigenvector (rising or falling ridge). Use the ridge analysis or the contour plots to explore the surface."))
+  if (stationary[["outside"]])
+    table$addFootnote(gettext("The stationary point lies outside the range of the runs for at least one factor, so its location and predicted response are extrapolations."),
+                      symbol = gettext("Warning:"))
+  if (any(stationary[["small"]]))
+    table$addFootnote(gettext("At least one eigenvalue is close to zero (see the eigenanalysis): the location of the stationary point is poorly determined."))
+  if (is.na(stationary[["se"]]) && !is.na(stationary[["fit"]]))
+    table$addFootnote(gettext("The standard error cannot be calculated: the model has no degrees of freedom for error."))
+  .doeCanonicalModelFootnotes(table, analysis)
+}
+
+.doeCanonicalModelFootnotes <- function(table, analysis) {
+  surface <- analysis[["surface"]]
+  if (length(surface[["missingTerms"]]) > 0)
+    table$addFootnote(gettextf("The model does not contain all squared terms and two-factor interactions of the continuous factors. The analysis describes the fitted surface, in which these terms are zero: %s.",
+                               paste(.doeFormatTermLabels(surface[["missingTerms"]]), collapse = ", ")))
+  if (length(analysis[["notInModel"]]) > 0)
+    table$addFootnote(gettextf("Continuous factors that are not in the model do not change the fitted response and are left out: %s.",
+                               paste(analysis[["notInModel"]], collapse = ", ")))
+  if (length(surface[["discrete"]]) > 0)
+    table$addFootnote(gettextf("The analysis is over the continuous factors. The predicted response is averaged over the levels of the discrete factors and blocks (%s).",
+                               paste(surface[["discrete"]], collapse = ", ")))
+  if (length(surface[["covariates"]]) > 0)
+    table$addFootnote(gettextf("Covariates are held at their mean (%s).", paste(surface[["covariates"]], collapse = ", ")))
+}
+
+.doeCanonicalEigenTable <- function(container, analysis) {
+  stationary <- analysis[["stationary"]]
+  factors    <- analysis[["surface"]][["factors"]]
+  table <- createJaspTable(gettext("Eigenanalysis"))
+  table$position <- 2
+  table$addCitation(.doeCanonicalCitation())
+  container[["eigenanalysis"]] <- table
+
+  table$addColumnInfo(name = "axis", title = gettext("Canonical axis"), type = "string")
+  table$addColumnInfo(name = "eigenvalue", title = gettext("Eigenvalue"), type = "number")
+  for (i in seq_along(factors))
+    table$addColumnInfo(name = paste0("vector", i), title = factors[i], type = "number", overtitle = gettext("Eigenvector (coded units)"))
+
+  axes <- paste0("w", seq_along(factors))
+  rows <- cbind(data.frame(axis = axes, eigenvalue = stationary[["eigenvalues"]]),
+                stats::setNames(as.data.frame(t(stationary[["eigenvectors"]])), paste0("vector", seq_along(factors))))
+  table$setData(rows)
+
+  if (stationary[["type"]] == "risingRidge")
+    table$addFootnote(gettext("Each eigenvalue is the curvature of the fitted surface along its eigenvector, in coded units: negative curves down, positive curves up and zero means no curvature. The sign of an eigenvector is arbitrary."))
+  else
+    table$addFootnote(gettext("Canonical form of the fitted surface: predicted response = predicted response at the stationary point + \u03A3 eigenvalue \u00D7 w\u00B2, where w is the distance from the stationary point along the eigenvector, in coded units. The size of an eigenvalue shows how fast the response changes along its axis. The sign of an eigenvector is arbitrary."))
+  if (any(stationary[["small"]]))
+    table$addFootnote(gettextf("The eigenvalue of %1$s is close to zero (below %2$s of the largest absolute eigenvalue): the surface is nearly flat along this axis (ridge system).",
+                               paste(axes[stationary[["small"]]], collapse = ", "), paste0(100 * .doeCanonicalEigenvalueSmall, "%")))
+}
+
+.doeRidgeAnalysisTable <- function(container, analysis, options) {
+  surface <- analysis[["surface"]]
+  factors <- surface[["factors"]]
+  goal    <- options[["ridgeAnalysisGoal"]]
+  table   <- createJaspTable(gettext("Ridge Analysis"))
+  table$position <- 3
+  table$dependOn(options = c("ridgeAnalysis", "ridgeAnalysisMaxRadius", "ridgeAnalysisStep", "ridgeAnalysisGoal"))
+  table$addCitation(.doeCanonicalCitation())
+  container[["ridgeAnalysis"]] <- table
+
+  table$addColumnInfo(name = "radius", title = gettext("Radius"), type = "number")
+  .doeCanonicalFactorColumns(table, factors)
+  table$addColumnInfo(name = "fit", title = gettext("Predicted response"), type = "number")
+  table$addColumnInfo(name = "se",  title = gettext("Standard error"), type = "number")
+
+  maxRadius <- options[["ridgeAnalysisMaxRadius"]]
+  radii     <- seq(0, maxRadius, by = options[["ridgeAnalysisStep"]])
+  if (maxRadius - radii[length(radii)] > 1e-8 * maxRadius)
+    radii <- c(radii, maxRadius)
+  path <- .doeRidgePath(surface, radii, goal)
+
+  rows <- cbind(data.frame(radius = path[["radius"]]),
+                .doeCanonicalFactorValues(path[["x"]], "coded"),
+                .doeCanonicalFactorValues(.doeCanonicalUncode(path[["x"]], analysis[["coding"]], factors), "uncoded"),
+                data.frame(fit = path[["fit"]], se = path[["se"]]))
+  table$setData(rows)
+
+  table$addFootnote(if (goal == "maximize") {
+    gettext("For each radius, the factor settings with the highest predicted response on the sphere of that radius around the design center (0 in coded units). The radius is measured in coded units.")
+  } else {
+    gettext("For each radius, the factor settings with the lowest predicted response on the sphere of that radius around the design center (0 in coded units). The radius is measured in coded units.")
+  })
+  runRadius <- surface[["runRadius"]]
+  if (any(path[["radius"]] > runRadius * (1 + 1e-8)))
+    table$addFootnote(gettextf("Radii larger than %s, the largest distance of a run from the design center, extrapolate beyond the experimental region.",
+                               .doeFormatOptimizerValue(runRadius)), symbol = gettext("Warning:"))
+  if (any(path[["nonUnique"]]))
+    table$addFootnote(gettext("At some radii the optimum is not unique: other points on the sphere give the same predicted response. One of them is shown."))
+  if (all(is.na(path[["se"]])))
+    table$addFootnote(gettext("Standard errors cannot be calculated: the model has no degrees of freedom for error."))
 }
 
 # the two functions below are taken from https://rpubs.com/RatherBit/102428

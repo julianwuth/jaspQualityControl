@@ -1,0 +1,102 @@
+{
+  "casesAcrossColumns": false,
+  "citation": [
+    "Myers, R. H., Montgomery, D. C., & Anderson-Cook, C. M. (2016). Response surface methodology: Process and product optimization using designed experiments (4th ed.). Wiley."
+  ],
+  "data": [
+    {
+      "coded1": 0.9353987543753173,
+      "coded2": -1.2628604818895908,
+      "coded3": 2.3390403760835206,
+      "fit": 470.26256253088934,
+      "se": 5.143635592650512,
+      "type": "Saddle point",
+      "uncoded1": 0.9353987543753173,
+      "uncoded2": -1.2628604818895908,
+      "uncoded3": 2.3390403760835206
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "The stationary point is where all first derivatives of the fitted second-order surface are zero. All eigenvalues negative: maximum; all positive: minimum; mixed signs: saddle point (see the eigenanalysis)."
+    },
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "Warning:",
+      "text": "The stationary point lies outside the range of the runs for at least one factor, so its location and predicted response are extrapolations."
+    }
+  ],
+  "name": "Fatigue_canonicalAnalysis_stationaryPoint",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "type",
+        "title": "Type",
+        "type": "string"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "coded1",
+        "overTitle": "Coded units",
+        "title": "x1",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "coded2",
+        "overTitle": "Coded units",
+        "title": "x2",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "coded3",
+        "overTitle": "Coded units",
+        "title": "x3",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "uncoded1",
+        "overTitle": "Uncoded units",
+        "title": "x1",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "uncoded2",
+        "overTitle": "Uncoded units",
+        "title": "x2",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "uncoded3",
+        "overTitle": "Uncoded units",
+        "title": "x3",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "fit",
+        "title": "Predicted response",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "se",
+        "title": "Standard error",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Stationary Point"
+}

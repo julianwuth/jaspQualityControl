@@ -86,3 +86,44 @@ test_that("A custom setting of a continuous factor that is not a number gives an
   expect_identical(plot[["error"]][["errorMessage"]],
                    "Enter plausible values for all continuous predictors. Only numeric values are allowed.")
 })
+
+#### Contour plots held at custom values or at the stationary point ####
+heldContourPlots <- function(holdAt, values = NULL, terms = "fullQuadratic") {
+  options <- doeOptions("responseSurface", response = "Result", continuous = c("A", "B", "C"))
+  options$rsmPredefinedModel           <- TRUE
+  options$rsmPredefinedTerms           <- terms
+  options$contourSurfacePlot           <- TRUE
+  options$contourSurfacePlotType       <- "contourPlot"
+  options$contourSurfacePlotVariables  <- c("A", "B", "C")
+  options$contourSurfacePlotHoldAt     <- holdAt
+  options$contourSurfacePlotHoldValues <- lapply(c("A", "B", "C"), function(factor) list(variable = factor, value = if (is.null(values[[factor]])) "" else values[[factor]]))
+  set.seed(123)
+  results <- doeRun("datasets/doeAnalysis/RSM3contCCD.csv", options, view = FALSE)
+  plots   <- results[["results"]][["Result"]][["collection"]][["Result_contourSurfacePlot"]][["collection"]]
+  plots[grepl("Contour plot of", names(plots), fixed = TRUE)]
+}
+
+test_that("Custom values to hold the contour plots at that are not numbers give an error in the plots that need them", {
+  plots <- heldContourPlots("custom", list(A = "0", B = "1,5", C = ""))
+  expect_length(plots, 3)
+  status <- function(pair) plots[[sprintf("Result_contourSurfacePlot_Contour plot of Result vs %s and %s", pair[1], pair[2])]]
+  # each plot names only the factors it holds: A vs B holds C, A vs C holds B, and B vs C holds A, which is valid
+  expect_identical(status(c("A", "B"))[["error"]][["errorMessage"]],
+                   "Enter a number as the value at which to hold C (Hold other continuous factors at: Custom values).")
+  expect_identical(status(c("A", "C"))[["error"]][["errorMessage"]],
+                   "Enter a number as the value at which to hold B (Hold other continuous factors at: Custom values).")
+  expect_identical(status(c("B", "C"))[["status"]], "complete")
+})
+
+test_that("Numeric custom values to hold the contour plots at are accepted", {
+  for (plot in heldContourPlots("custom", list(A = "0", B = "-1.5", C = "1e-1")))
+    expect_identical(plot[["status"]], "complete")
+})
+
+test_that("Contour plots cannot be held at the stationary point of a model without squared terms", {
+  for (plot in heldContourPlots("optimum", terms = "linearAndInteractions")) {
+    expect_identical(plot[["status"]], "error")
+    expect_identical(plot[["error"]][["errorMessage"]],
+                     "The factors cannot be held at the stationary point, because canonical analysis is not available: the model has no squared terms of continuous factors, so it does not describe a second-order surface.")
+  }
+})

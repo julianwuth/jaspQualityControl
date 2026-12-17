@@ -23,6 +23,8 @@
 #'
 #' @param blocksFactorial, The column corresponding to the blocks in the design. The difference between a block variable and a discrete factor is that the blocks will not be analysed for interaction effects and are excluded from effect plots.
 #' @param blocksResponseSurface, The column corresponding to the blocks in the design. The difference between a block variable and a discrete factor is that the blocks will not be analysed for interaction effects and are excluded from effect plots.
+#' @param canonicalAnalysis, Show the stationary point of the fitted surface, where all first derivatives are zero, in coded and uncoded units, with the predicted response and its standard error, and the eigenanalysis of the matrix B of the second-order coefficients (diagonal: squared terms; off-diagonal: half the two-factor interactions). All eigenvalues negative: the stationary point is a maximum; all positive: a minimum; mixed signs: a saddle point. An eigenvalue of zero means a ridge: a line or plane of stationary points (stationary ridge), or no stationary point at all (rising or falling ridge). Eigenvalues below 5% of the largest absolute eigenvalue are reported as close to zero: the surface is then nearly flat along that eigenvector and the stationary point is poorly determined. A note warns when the stationary point lies outside the range of the runs. Requires squared terms in the model; terms that the model leaves out count as zero, and models with terms of higher than second order in the continuous factors are not analysed.
+#'    Defaults to \code{FALSE}.
 #' @param codeFactors, Display the coefficients and equation in coded units. This means that the levels of continuous factors and of discrete factors with two levels are rescaled to lie between -1 and 1. Discrete factors with more than two levels are not rescaled: a factor with k levels enters the model with k-1 terms (sum-to-zero contrasts), as in uncoded units, and their low/high levels are not used. ANOVA, effect plots and model selection use coded units independently of this display option. Models must include the linear term for each square and all lower-order terms for each interaction.
 #'    Defaults to \code{TRUE}.
 #' @param codeFactorsManualTable, Enter the low and high level of each factor. Blocks and discrete factors with more than two levels are not rescaled to -1/1, so they have no low and high level ("Not available").
@@ -35,7 +37,18 @@
 #' @param continuousFactorsResponseSurface, The columns corresponding to the continuous factors in the design.
 #' @param contourSurfacePlot, Show contour (2D) or surface (3D) plots of the predicted response.
 #'    Defaults to \code{FALSE}.
+#' @param contourSurfacePlotHoldAt, The value at which continuous factors that are not on the axes of a plot are held (the slice of the surface that the plot shows). Covariates are always held at their mean; the prediction is averaged over the levels of the discrete factors and blocks.
+#' \itemize{
+#'   \item \code{"mean"}: The mean of the factor over the runs.
+#'   \item \code{"optimum"}: Response surface designs only: the stationary point of the fitted second-order surface, in uncoded units (see Canonical analysis). It can lie outside the range of the runs; a note then says that the plots extrapolate.
+#'   \item \code{"custom"}: Enter a value for each continuous factor, in uncoded units.
+#' }
+#' @param contourSurfacePlotHoldValues, The values at which the continuous factors are held, in uncoded units. A plot needs values for the factors that are not on its axes. A note says when a value lies outside the range of the runs.
 #' @param contourSurfacePlotResponseDivision, Select the number of divisions of the response in the contour/surface plot.
+#' @param contourSurfacePlotShowDesignPoints, Contour plots only: mark the runs of the design. When continuous factors are held at a value (the slice), only the runs whose held factors are at that value (within 0.1% of their range) are shown; runs at all levels of the discrete factors and blocks are shown.
+#'    Defaults to \code{TRUE}.
+#' @param contourSurfacePlotShowOptimum, Contour plots only: mark the stationary point of the fitted second-order surface (see Canonical analysis) with a diamond when it lies within the plotted range. It lies on the plotted slice only when the other continuous factors are held at the stationary point.
+#'    Defaults to \code{FALSE}.
 #' @param contourSurfacePlotType, Whether to show a 2D contour plot or a 3D surface plot.
 #' \itemize{
 #'   \item \code{"contourPlot"}: Two-dimensional plot with the predicted response shown as colored regions.
@@ -93,6 +106,11 @@
 #' @param responseOptimizerManualTarget, Use the entered targets for the goals maximize and minimize instead of the maximum or minimum of the observed responses.
 #'    Defaults to \code{FALSE}.
 #' @param responsesResponseOptimizer, The responses to optimize. For each response, the individual desirability (between 0 and 1) is set by the goal, bounds, target and weight. The composite desirability is the weighted geometric mean of the individual desirabilities, with the importances (normalized to sum to 1) as weights.
+#' @param ridgeAnalysis, For radii from 0 to the maximum radius in the given steps, show the factor settings on the sphere of that radius around the design center (in coded units) where the predicted response is highest or lowest, with the predicted response and its standard error. Useful when the stationary point is a saddle point or lies outside the experimental region. A note warns about radii beyond the run farthest from the design center.
+#'    Defaults to \code{FALSE}.
+#' @param ridgeAnalysisGoal, Whether to search for the highest (maximize) or lowest (minimize) predicted response on each sphere.
+#' @param ridgeAnalysisMaxRadius, Largest radius of the ridge analysis, in coded units.
+#' @param ridgeAnalysisStep, Increase of the radius from one row to the next, in coded units.
 #' @param rsmPredefinedModel, Use one of the predefined models offered for analysing response surface designs. Uncheck to define the model terms manually.
 #'    Defaults to \code{FALSE}.
 #' @param rsmPredefinedTerms, The terms of the predefined model.
@@ -141,13 +159,18 @@ doeAnalysis <- function(
           version = "1",
           blocksFactorial = list(types = list(), value = ""),
           blocksResponseSurface = list(types = list(), value = ""),
+          canonicalAnalysis = FALSE,
           codeFactors = TRUE,
           codeFactorsManualTable = list(optionKey = "predictors", types = list(), value = list()),
           codeFactorsMethod = "automatic",
           continuousFactorsFactorial = list(types = list(), value = list()),
           continuousFactorsResponseSurface = list(types = list(), value = list()),
           contourSurfacePlot = FALSE,
+          contourSurfacePlotHoldAt = "mean",
+          contourSurfacePlotHoldValues = list(optionKey = "variable", types = list(), value = list()),
           contourSurfacePlotResponseDivision = 5,
+          contourSurfacePlotShowDesignPoints = TRUE,
+          contourSurfacePlotShowOptimum = FALSE,
           contourSurfacePlotType = "contourPlot",
           contourSurfacePlotVariables = list(types = list(), value = list()),
           covariates = list(types = list(), value = list()),
@@ -184,6 +207,10 @@ doeAnalysis <- function(
           responseOptimizerManualBounds = FALSE,
           responseOptimizerManualTarget = FALSE,
           responsesResponseOptimizer = list(optionKey = "variable", types = list(), value = list()),
+          ridgeAnalysis = FALSE,
+          ridgeAnalysisGoal = "maximize",
+          ridgeAnalysisMaxRadius = 2,
+          ridgeAnalysisStep = 0.25,
           rsmPredefinedModel = FALSE,
           rsmPredefinedTerms = "fullQuadratic",
           squaredTerms = list(types = list(), value = list()),
@@ -214,7 +241,7 @@ doeAnalysis <- function(
       jaspBase::storeDataSet(data)
    }
 
-   optionsWithFormula <- c("blocksFactorial", "blocksResponseSurface", "codeFactorsManualTable", "continuousFactorsFactorial", "continuousFactorsResponseSurface", "contourSurfacePlotVariables", "covariates", "dependentFactorial", "dependentResponseSurface", "designType", "fixedFactorsFactorial", "fixedFactorsResponseSurface", "histogramBinWidthType", "modelTerms", "optimizationPlotCustomParameterValues", "optimizationPlotPredictionType", "responsesResponseOptimizer", "rsmPredefinedTerms", "squaredTerms", "stepwiseMethodFactorial", "stepwiseMethodResponseSurface", "sumOfSquaresType")
+   optionsWithFormula <- c("blocksFactorial", "blocksResponseSurface", "codeFactorsManualTable", "continuousFactorsFactorial", "continuousFactorsResponseSurface", "contourSurfacePlotHoldValues", "contourSurfacePlotVariables", "covariates", "dependentFactorial", "dependentResponseSurface", "designType", "fixedFactorsFactorial", "fixedFactorsResponseSurface", "histogramBinWidthType", "modelTerms", "optimizationPlotCustomParameterValues", "optimizationPlotPredictionType", "responsesResponseOptimizer", "ridgeAnalysisGoal", "rsmPredefinedTerms", "squaredTerms", "stepwiseMethodFactorial", "stepwiseMethodResponseSurface", "sumOfSquaresType")
    for (name in optionsWithFormula) {
       if ((name %in% optionsWithFormula) && inherits(options[[name]], "formula")) options[[name]] = jaspBase::jaspFormula(options[[name]], data)   }
 

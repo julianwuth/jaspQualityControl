@@ -3224,6 +3224,7 @@ options$contourSurfacePlot <- TRUE
 options$contourSurfacePlotType <- "contourPlot"
 options$contourSurfacePlotVariables <- c("A", "B")
 options$contourSurfacePlotResponseDivision <- 5
+options$contourSurfacePlotShowDesignPoints <- FALSE
 set.seed(123)
 results <- doeRun("datasets/doeAnalysis/RSM3contCCD.csv", options)
 
@@ -3762,8 +3763,12 @@ test_that("Contour plot averages over the blocks and holds covariates at their m
   # the plots say which slice they show
   note <- results[["results"]][["Result"]][["collection"]][["Result_contourSurfacePlot"]][["collection"]][["Result_contourSurfacePlot_sliceNote"]][["text"]]
   expect_equal(trimws(gsub("</?p>", "", note)),
-               paste0("Continuous predictors that are not on the axes of a plot are held at their mean (see \"Slice at\" in the plot). ",
+               paste0("Continuous predictors that are not on the axes of a plot are held at their mean: Cov = 10.1312. ",
                       "The prediction is averaged over the levels of the discrete factors and blocks (Block)."))
+  # the covariate is not set by the design, so all runs are shown as points
+  plotObj <- results[["state"]][["figures"]][[plots[[1]][["data"]]]][["obj"]]
+  points  <- Filter(function(layer) inherits(layer[["geom"]], "GeomPoint"), plotObj[["layers"]])[[1]][["data"]]
+  expect_equal(nrow(points), nrow(unique(blockData[c("A", "B")])))
 })
 
 test_that("Contour and surface plots state the slice they show", {
@@ -3776,7 +3781,10 @@ test_that("Contour and surface plots state the slice they show", {
     note <- results[["results"]][[dep]][["collection"]][[paste0(dep, "_contourSurfacePlot")]][["collection"]][[paste0(dep, "_contourSurfacePlot_sliceNote")]][["text"]]
     trimws(gsub("</?p>", "", note))
   }
-  held <- "Continuous predictors that are not on the axes of a plot are held at their mean (see \"Slice at\" in the plot)."
+  held <- function(values, type) { # the design points are only shown in contour plots
+    paste0("Continuous predictors that are not on the axes of a plot are held at their mean: ", values, ".",
+           if (type == "contourPlot") " The points are the runs whose held factors are at the held values (within 0.1% of their observed range).")
+  }
   options <- doeOptions("responseSurface", response = "Result", continuous = c("A", "B", "C"))
   options$codeFactors <- FALSE
   options$rsmPredefinedModel <- TRUE
@@ -3785,7 +3793,8 @@ test_that("Contour and surface plots state the slice they show", {
     options$contourSurfacePlotType <- type
     for (variables in list(c("A", "B"), c("A", "B", "C")))  { # with three selected, each is off the axes in one plot
       options$contourSurfacePlotVariables <- variables
-      expect_equal(sliceNote(options, "datasets/doeAnalysis/RSM3contCCD.csv"), held)
+      expect_equal(sliceNote(options, "datasets/doeAnalysis/RSM3contCCD.csv"),
+                   held(if (length(variables) == 2) "C = 0" else "A = 0, B = 0, C = 0", type))
     }
   }
 
@@ -3799,12 +3808,22 @@ test_that("Contour and surface plots state the slice they show", {
 
 test_that("The slice note ignores selected variables that are not in the model", {
   data <- data.frame(A = rep(c(-1, 1), 4), B = rep(c(-1, -1, 1, 1), 2), C = rep(c(-1, -1, -1, -1, 1, 1, 1, 1)), y = c(5, 7, 6, 9, 5.5, 7.4, 6.2, 8.7))
-  fit  <- stats::lm(y ~ A + B, data = data)
-  fit[["data"]] <- data
-  # C was removed from the model: only the A-B plot is drawn, and nothing is held
-  expect_identical(jaspQualityControl:::.doeContourSliceNote(fit, c("A", "B", "C")), "")
+  sliceNote <- function(variables) {
+    options <- doeOptions("responseSurface", response = "y", continuous = c("A", "B", "C"))
+    options$rsmPredefinedModel <- FALSE
+    options$modelTerms         <- list(list(components = "A"), list(components = "B"))
+    options$squaredTerms       <- list()
+    options$contourSurfacePlot          <- TRUE
+    options$contourSurfacePlotType      <- "contourPlot"
+    options$contourSurfacePlotVariables <- variables
+    set.seed(123)
+    results <- doeRun(data, options)
+    results[["results"]][["y"]][["collection"]][["y_contourSurfacePlot"]][["collection"]][["y_contourSurfacePlot_sliceNote"]]
+  }
+  # C is not in the model: only the A-B plot is drawn, and nothing is held
+  expect_null(sliceNote(c("A", "B", "C")))
   # fewer than two plottable variables: no plots, no note
-  expect_identical(jaspQualityControl:::.doeContourSliceNote(fit, c("A", "C")), "")
+  expect_null(sliceNote(c("A", "C")))
 })
 
 test_that("Prediction table at manual values outside the design space notes the extrapolation", {

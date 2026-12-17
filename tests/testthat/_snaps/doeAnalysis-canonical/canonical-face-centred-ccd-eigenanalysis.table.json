@@ -1,0 +1,78 @@
+{
+  "casesAcrossColumns": false,
+  "citation": [
+    "Myers, R. H., Montgomery, D. C., & Anderson-Cook, C. M. (2016). Response surface methodology: Process and product optimization using designed experiments (4th ed.). Wiley."
+  ],
+  "data": [
+    {
+      "axis": "w1",
+      "eigenvalue": 3.0520995007067984,
+      "vector1": -0.0014964813319086803,
+      "vector2": -0.004430123542698252,
+      "vector3": 0.999989067214747
+    },
+    {
+      "axis": "w2",
+      "eigenvalue": -14.139178909551799,
+      "vector1": 0.4502401902183887,
+      "vector2": -0.8929014503794579,
+      "vector3": -0.003281923577664308
+    },
+    {
+      "axis": "w3",
+      "eigenvalue": -42.0609291017932,
+      "vector1": 0.8929062278065555,
+      "vector2": 0.45023035650170995,
+      "vector3": 0.003330830018282465
+    }
+  ],
+  "footnotes": [
+    {
+      "cols": null,
+      "myOrder": 0,
+      "rows": null,
+      "symbol": "<em>Note.<\/em>",
+      "text": "Canonical form of the fitted surface: predicted response = predicted response at the stationary point + Σ eigenvalue × w², where w is the distance from the stationary point along the eigenvector, in coded units. The size of an eigenvalue shows how fast the response changes along its axis. The sign of an eigenvector is arbitrary."
+    }
+  ],
+  "name": "Fatigue_canonicalAnalysis_eigenanalysis",
+  "overTitle": false,
+  "schema": {
+    "fields": [
+      {
+        "name": "axis",
+        "title": "Canonical axis",
+        "type": "string"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "eigenvalue",
+        "title": "Eigenvalue",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "vector1",
+        "overTitle": "Eigenvector (coded units)",
+        "title": "x1",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "vector2",
+        "overTitle": "Eigenvector (coded units)",
+        "title": "x2",
+        "type": "number"
+      },
+      {
+        "format": "sf:4;dp:3",
+        "name": "vector3",
+        "overTitle": "Eigenvector (coded units)",
+        "title": "x3",
+        "type": "number"
+      }
+    ]
+  },
+  "status": "complete",
+  "title": "Eigenanalysis"
+}
