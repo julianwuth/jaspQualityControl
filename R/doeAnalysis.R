@@ -3532,8 +3532,19 @@ doeAnalysisInternal <- function(jaspResults, dataset, options, ...) {
       jaspGraphs::geom_rangeframe() +
       jaspGraphs::themeJaspRaw() +
       ggplot2::theme(strip.text = ggplot2::element_text(size = jaspGraphs::graphOptions("fontsize")))
+    if (.doeMainEffectsLabelsOverlap(means, panelWidth = (max(400, 250 * nColumns) - 60) / nColumns))
+      p <- p + ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1))
     plot$plotObject <- p
   }
+}
+
+# Whether the level labels of a factor in the main effects plot overlap on one row: the levels are equally spaced over the
+# panel (pixels), and the widest label plus two characters of space, at about 0.55 font size per character, must fit its slot
+# (the labels are then rotated; a rotation is also kept by the interactive plots, unlike labels on two rows)
+.doeMainEffectsLabelsOverlap <- function(means, panelWidth) {
+  labels    <- sub("^[0-9]+\r", "", as.character(means$key))
+  slotWidth <- tapply(nchar(labels), means$factor, function(n) length(n) * (max(n) + 2))
+  any(slotWidth * 0.55 * jaspGraphs::graphOptions("fontsize") > panelWidth)
 }
 
 # With more factors than this, the interaction plots show only the pairs whose two-factor interaction is in the model

@@ -451,6 +451,27 @@ test_that("Means plots keep close continuous levels apart", {
   expect_equal(means$mean, c(2, 3))
 })
 
+test_that("The main effects plot rotates the level labels only when they would overlap", {
+  # three-factor central composite design (axial distance 1.682) with natural units
+  coded <- rbind(as.matrix(expand.grid(A = c(-1, 1), B = c(-1, 1), C = c(-1, 1))),
+                 rbind(diag(3), -diag(3)) * 1.682, matrix(0, 4, 3))
+  data  <- data.frame(Temp = 60 + 10 * coded[, 1], Time = 30 + 5 * coded[, 2], Conc = 1 + 0.2 * coded[, 3])
+  set.seed(7)
+  data$Y <- 75 - 0.02 * (data$Temp - 60)^2 + 0.3 * data$Time + stats::rnorm(nrow(data))
+  options <- doeOptions("responseSurface", response = "Y", continuous = c("Temp", "Time", "Conc"))
+  options$rsmPredefinedModel <- TRUE
+  options$rsmPredefinedTerms <- "fullQuadratic"
+  options$mainEffectsPlot    <- TRUE
+  results <- doeRun(data, options, view = FALSE)
+  plot    <- plotObject(results, results[["results"]][["Y"]][["collection"]][["Y_mainEffectsPlot"]])
+  expect_identical(levels(droplevels(plot$data$key[plot$data$factor == "Temp"])), paste0("1\r", c(43.18, 50, 60, 70, 76.82)))
+  expect_identical(plot$theme$axis.text.x$angle, 45)
+
+  # the two levels of each factor of the screening design fit on one row
+  screening <- plotObject(screeningResults, screeningResults[["results"]][["y"]][["collection"]][["y_mainEffectsPlot"]])
+  expect_null(screening$theme$axis.text.x$angle)
+})
+
 #### Interaction plots with more than six factors ####
 # full 2^7 factorial: with more than six factors only the pairs whose interaction is in the model are drawn
 sevenFactors <- expand.grid(rep(list(c(-1, 1)), 7))
